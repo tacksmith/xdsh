@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Fail closed before a GPU-backed local model starts.  llama.cpp otherwise
+# treats an unavailable CUDA device as a warning and silently falls back to
+# CPU execution, which systemd cannot detect as a failed start.
+
+nvidia_smi="${XDSH_NVIDIA_SMI_BIN:-/usr/bin/nvidia-smi}"
+timeout_seconds="${XDSH_GPU_READY_TIMEOUT_SECONDS:-120}"
+interval_seconds="${XDSH_GPU_READY_INTERVAL_SECONDS:-2}"
+gpu_index="${XDSH_GPU_READY_INDEX:-0}"
+min_free_mib="${XDSH_GPU_READY_MIN_FREE_MIB:-0}"
+
+require_uint() {
+    local name="$1"
+    local value="$2"
+    local minimum="$3"
+    local maximum="$4"
+
+    if [[ ! "$value" =~ ^[0-9]+$ ]] || (( value < minimum || value > maximum )); then
+        printf 'XDSH GPU readiness: invalid %s\n' "$name" >&2
+        exit 2
+    fi
+}
+
+require_uint "timeout" "$timeout_seconds" 1 600
+require_uint "interval" "$interval_seconds" 1 30
+require_uint "GPU index" "$gpu_index" 0 31
+require_uint "minimum free memory" "$min_free_mib" 0 1000000
+
+deadline=$((SECONDS + timeout_seconds))
+while true; do
+    free_mib=""
+    if free_mib=$("$nvidia_smi" \
+        --id="$gpu_index" \
+        --query-gpu=memory.free \
+        --format=csv,noheader,nounits 2>/dev/null \
+        | head -n 1 \
+        | tr -d '[:space:]') \
+        && [[ "$free_mib" =~ ^[0-9]+$ ]] \
+        && (( free_mib >= min_free_mib )); then
+        printf 'XDSH GPU readiness: GPU %s ready (%s MiB free)\n' \
+            "$gpu_index" "$free_mib"
+        exit 0
+    fi
+
+    if (( SECONDS >= deadline )); then
+        break
+    fi
+    remaining=$((deadline - SECONDS))
+    sleep_for="$interval_seconds"
+    if (( sleep_for > remaining )); then
+        sleep_for="$remaining"
+    fi
+    sleep "$sleep_for"
+done
+
+printf 'XDSH GPU readiness: GPU %s did not reach %s MiB free within %s seconds\n' \
+    "$gpu_index" "$min_free_mib" "$timeout_seconds" >&2
+exit 1

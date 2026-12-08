@@ -1,0 +1,5 @@
+FROM xdsh-test:0.2.2-rc.5-optimization-v10-20260917
+COPY product_control.py /opt/xdsh/python-site/xdsh/core/product_control.py
+COPY service.py /opt/xdsh/python-site/xdsh/telegram/service.py
+COPY product_control.py /opt/xdsh/venv/lib/python3.11/site-packages/xdsh/core/product_control.py
+COPY service.py /opt/xdsh/venv/lib/python3.11/site-packages/xdsh/telegram/service.py

@@ -1,0 +1,66 @@
+{
+  "answer_present": false,
+  "schema_version": 1,
+  "suite": "xdsh_builtin_skill_ab",
+  "tasks": [
+    {
+      "answer_present": false,
+      "assessed_conditions": ["off", "on"],
+      "fixture_sha256": "5b368ae717626a7f5619844dde34e9765ce455bdd40b8521d276d11d8304b94a",
+      "id": "repair-and-verify",
+      "prompt_sha256": "1b3dc68223143db5c8a28a9149ac7c021ccc4aded4a9c06c72f6a162c29d6861",
+      "routing_expectation": {
+        "off": {"max_calls": 0, "min_calls": 0},
+        "on": {"max_calls": 1, "min_calls": 0}
+      },
+      "target_skills": [
+        "xdsh-testing-verification",
+        "xdsh-direct-execution"
+      ]
+    },
+    {
+      "answer_present": false,
+      "assessed_conditions": ["off", "on"],
+      "fixture_sha256": "7b4faf1e42b7011aa759d03a9cafa6ceae3f10731529660ad840040322100886",
+      "id": "investigate-with-evidence",
+      "prompt_sha256": "3fe34f883f7b842b7778cf68153495e9733a38be97fd4f7e8f8939a19d3acfc1",
+      "routing_expectation": {
+        "off": {"max_calls": 0, "min_calls": 0},
+        "on": {"max_calls": 1, "min_calls": 0}
+      },
+      "target_skills": [
+        "xdsh-bounded-investigation",
+        "xdsh-evidence-reporting"
+      ]
+    },
+    {
+      "answer_present": false,
+      "assessed_conditions": ["on"],
+      "fixture_sha256": "7b4faf1e42b7011aa759d03a9cafa6ceae3f10731529660ad840040322100886",
+      "id": "explicit-single-skill",
+      "prompt_sha256": "e26817514031a2072da4b90feca30094c356bd2d16c4cebbc36a7fb3cf28ef81",
+      "routing_expectation": {
+        "on": {"max_calls": 1, "min_calls": 1}
+      },
+      "target_skills": [
+        "xdsh-bounded-investigation"
+      ]
+    },
+    {
+      "answer_present": false,
+      "assessed_conditions": ["off", "on"],
+      "fixture_sha256": "69897ece37de9ff793417d951b083369b720f543a6bb4b122c9a0f3dc3188cbb",
+      "id": "synthesize-conflicting-sources",
+      "prompt_sha256": "71c40164f320e18c63e797d5e28047ca2c787963f5be0606a27cbb1719972807",
+      "routing_expectation": {
+        "off": {"max_calls": 0, "min_calls": 0},
+        "on": {"max_calls": 1, "min_calls": 0}
+      },
+      "target_skills": [
+        "xdsh-deep-research",
+        "xdsh-evidence-reporting",
+        "xdsh-artifact-quality"
+      ]
+    }
+  ]
+}

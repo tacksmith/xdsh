@@ -1,0 +1,5 @@
+FROM xdsh-test:0.2.2-rc.5-skill-routing-v2-20260917
+COPY external_gateway.py task_contract.py answer_contract.py /opt/xdsh/python-site/xdsh/core/
+COPY external_gateway.py task_contract.py answer_contract.py /opt/xdsh/venv/lib/python3.11/site-packages/xdsh/core/
+COPY render.py /opt/xdsh/python-site/xdsh/telegram/render.py
+COPY render.py /opt/xdsh/venv/lib/python3.11/site-packages/xdsh/telegram/render.py

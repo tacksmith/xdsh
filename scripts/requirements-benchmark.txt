@@ -1,0 +1,2 @@
+# Optional evaluator-only Telegram client; not an XDSH runtime dependency.
+Telethon==1.45.0

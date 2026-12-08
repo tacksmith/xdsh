@@ -1,0 +1,40 @@
+ARG XDSH_IMAGE
+ARG TASK_IMAGE
+
+FROM ${XDSH_IMAGE} AS xdsh
+FROM ${TASK_IMAGE}
+
+ARG DSH_RUNTIME_VERSION=0.2.2-rc.5
+ARG BENCHMARK_ID=terminal-bench-science/sparse-network-assimilation
+ARG BENCHMARK_COMMIT=f81afac4f11048e77a15dfc8fb1dbfb897fea0ce
+
+LABEL com.xdsh.role="science-long-task" \
+      com.xdsh.dsh-runtime-version="${DSH_RUNTIME_VERSION}" \
+      com.xdsh.benchmark-id="${BENCHMARK_ID}" \
+      com.xdsh.benchmark-commit="${BENCHMARK_COMMIT}" \
+      com.xdsh.benchmark-derived="long-horizon"
+
+# Keep the benchmark's Python 3.13 environment as the default for scientific
+# work.  XDSH and the pinned DSH SDK run in the copied Python 3.10 closure so
+# ABI-specific dependencies cannot contaminate the task interpreter.
+COPY --from=xdsh /usr/local/bin/python3.10 /usr/local/bin/python3.10
+COPY --from=xdsh /usr/local/lib/libpython3.10.so* /usr/local/lib/
+COPY --from=xdsh /usr/local/lib/python3.10/ /usr/local/lib/python3.10/
+COPY --from=xdsh /usr/local/bin/node /usr/local/bin/node
+COPY --from=xdsh /opt/xdsh/ /opt/xdsh/
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/opt/xdsh/python-site \
+    NODE_PATH=/opt/xdsh/runtime/node_modules \
+    XDSH_DSH_RUNTIME_COMMAND="/usr/local/bin/node /opt/xdsh/runtime/node_modules/@deepseek-ai/dsh/lib/bin.js" \
+    XDSH_LITELLM_BASE_URL=http://127.0.0.1:4000
+
+RUN ldconfig && \
+    ln -s /opt/xdsh/runtime/node_modules/@deepseek-ai/dsh/lib/bin.js /usr/local/bin/dsh && \
+    /usr/local/bin/python3.10 -c "import deepseek_harness, xdsh" && \
+    /usr/local/bin/python3.10 -m xdsh.ops.benchmark --help >/dev/null && \
+    dsh --version | grep -Fx "${DSH_RUNTIME_VERSION}" && \
+    python -c "import numpy, scipy"
+
+WORKDIR /app

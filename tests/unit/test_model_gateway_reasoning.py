@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+import json
+import traceback
+from typing import Any, cast
+
+import pytest
+
+from xdsh.core.providers import ProviderConnection
+from xdsh.ops.model_gateway import LiteLlmMessagesBackend
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("display", [None, "summarized"])
+@pytest.mark.parametrize("budget,effort", [(1024, "low"), (2048, "low"),
+                                          (8192, "medium"), (16384, "high")])
+async def test_custom_openai_reasoning_stays_on_chat_completions(
+    monkeypatch: pytest.MonkeyPatch, budget: int, effort: str, display: str | None,
+) -> None:
+    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+    sdk = pytest.importorskip("litellm")
+    monkeypatch.setattr(sdk, "use_chat_completions_url_for_anthropic_messages", True)
+    httpx = pytest.importorskip("httpx")
+    requests: list[tuple[str, dict[str, Any]]] = []
+
+    def reply(request: Any) -> Any:
+        requests.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, request=request, json={
+            "id": "probe", "object": "chat.completion", "created": 1,
+            "model": "deepseek-v4-flash-ga",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": "OK"},
+                         "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+        })
+
+    async def send(self: Any, request: Any, **kwargs: Any) -> Any:
+        return reply(request)
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", send)
+    monkeypatch.setattr(httpx.Client, "send", lambda self, request, **kwargs: reply(request))
+    backend = object.__new__(LiteLlmMessagesBackend)
+    backend._sdk = sdk
+    failures: list[str] = []
+    original = sdk.anthropic.messages.acreate
+
+    async def capture(**kwargs: Any) -> Any:
+        try:
+            return await original(**kwargs)
+        except Exception:
+            failures.append(traceback.format_exc())
+            raise
+
+    monkeypatch.setattr(sdk.anthropic.messages, "acreate", capture)
+    route = ProviderConnection("deepseek-v4-flash-ga", "test", "openai",
+                               "https://example.com/v1", "TEST_KEY")
+    try:
+        response, client, _ = await backend._create(route, {
+            "max_tokens": 128, "messages": [{"role": "user", "content": "Reply OK"}],
+            "thinking": {"type": "enabled", "budget_tokens": budget,
+                         **({"display": display} if display else {})},
+        }, "synthetic-test-key")
+    except Exception:
+        pytest.fail(str(requests) + "\n" + "\n".join(failures))
+    await cast(Any, client).aclose()
+    assert response is not None
+    assert len(requests) == 1
+    path, body = requests[0]
+    assert path == "/v1/chat/completions"
+    assert body["model"] == "deepseek-v4-flash-ga"
+    assert body["reasoning_effort"] == effort
+    assert "thinking" not in body

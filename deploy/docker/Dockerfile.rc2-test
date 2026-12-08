@@ -1,0 +1,21 @@
+ARG BASE_RUNTIME_IMAGE=agent-stack-xdsh-test:dsh-0.2.2-rc.5
+FROM ${BASE_RUNTIME_IMAGE}
+USER root
+COPY runtime-package.json /opt/dsh/package.json
+RUN cd /opt/dsh && npm install --omit=dev --no-audit --no-fund
+RUN python3 -m venv /opt/xdsh/venv
+COPY xdsh-0.2.2rc5-py3-none-any.whl /opt/xdsh/build/
+RUN /opt/xdsh/venv/bin/python -m pip install --no-cache-dir --no-compile \
+    '/opt/xdsh/build/xdsh-0.2.2rc5-py3-none-any.whl[channels,gateway]'
+COPY rc2-test-entry.py /opt/xdsh/rc2-test-entry.py
+ENV PATH=/opt/xdsh/venv/bin:/opt/dsh/node_modules/.bin:/usr/local/bin:/usr/bin:/bin \
+    PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    XDSH_STATE_ROOT=/state XDSH_WORKSPACE_ROOT=/workspace \
+    XDSH_DSH_HOME=/state/dsh-home DSH_HOME=/state/native-dsh-home \
+    XDSH_DSH_RUNTIME_COMMAND="node --expose-internals /opt/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js"
+USER 1000:1000
+WORKDIR /workspace
+# No Bot token is assumed. Tests use the explicit entry below; Telegram is
+# started only with a separate test Bot, never a sibling service's token.
+ENTRYPOINT ["python3", "/app/entrypoint.py", "xdsh-test"]
+CMD ["sleep", "infinity"]

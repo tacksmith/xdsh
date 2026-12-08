@@ -1,0 +1,8 @@
+FROM xdsh-test:0.2.2-rc.5-decision-nonblocking-20260919
+USER root
+COPY xdsh-0.2.2rc5-py3-none-any.whl /tmp/xdsh-candidate.whl
+# The wheel must retain its valid packaging filename for pip.
+RUN mv /tmp/xdsh-candidate.whl /tmp/xdsh-0.2.2rc5-py3-none-any.whl \
+    && python3 -m pip install --no-cache-dir --no-deps --force-reinstall /tmp/xdsh-0.2.2rc5-py3-none-any.whl \
+    && rm /tmp/xdsh-0.2.2rc5-py3-none-any.whl
+USER 1000:1000

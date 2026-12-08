@@ -1,0 +1,8 @@
+# Apply the audited wheel to the already built, isolated RC2 dependency image.
+FROM xdsh-test:0.2.2-rc.5-queue-20260915
+USER root
+COPY rc2-test-entry.py /opt/xdsh/rc2-test-entry.py
+COPY xdsh-0.2.2rc5-py3-none-any.whl /opt/xdsh/build/
+RUN /opt/xdsh/venv/bin/python -m pip install --no-deps --no-cache-dir --no-compile \
+    --force-reinstall /opt/xdsh/build/xdsh-0.2.2rc5-py3-none-any.whl
+USER 1000:1000

@@ -1,0 +1,43 @@
+{
+  "A3_structured_tool_delta": {
+    "activity_events": 64,
+    "argument_fragment_leaks": 0,
+    "malformed_events": 0,
+    "out_of_order_events": 0,
+    "valid_fragments": 64
+  },
+  "A4_liveness_guard": {
+    "baseline_text_only": {
+      "cancel_called": true,
+      "stalled_stop": true
+    },
+    "structured_activity": {
+      "activity_events": 3,
+      "cancel_called": false,
+      "stalled_stop": false
+    }
+  },
+  "A7_unknown_side_effect_delivery": {
+    "automatic_replay_calls": 0,
+    "explicit_retry_final_status": "delivered",
+    "recovery_notice_count": 1,
+    "unknown_after_reconcile": 1
+  },
+  "A8_late_event_isolation": {
+    "cancel_after_close_notification_dropped": true,
+    "cross_process_sequence_gate": "not_measured",
+    "regression_test": "test_dsh_runner.py::test_cancel_discards_notifications_enqueued_after_runtime_close",
+    "sequence_reorder_dropped": true
+  },
+  "experiment": "xdsh-patent-reliability-2026-09-22",
+  "repository_full_test_suite": "1575 passed, 8 warnings in 49.74s (loopback-enabled local run)",
+  "interpretation": [
+    "This probe verifies implementation behavior, not novelty or inventive step.",
+    "The baseline is a deterministic text-only guard simulation, not a live model.",
+    "Exactly-once external side effects still require an idempotent target or explicit human confirmation."
+  ],
+  "mode": "hermetic",
+  "model": null,
+  "network": "disabled-by-design",
+  "remote_host": null
+}

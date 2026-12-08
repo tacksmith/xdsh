@@ -1,0 +1,10 @@
+# Private repair image: preserve the validated RC2 runtime and replace only
+# the XDSH wheel, adding the pinned optional LiteLLM gateway dependency.
+ARG BASE_IMAGE=xdsh-telegram:0.2.2-rc.5-backpressure-canary-20260907c
+FROM ${BASE_IMAGE}
+USER root
+COPY xdsh-0.2.2rc5-py3-none-any.whl /opt/xdsh/repair/xdsh-0.2.2rc5-py3-none-any.whl
+RUN python -m pip install --no-cache-dir --no-compile --upgrade \
+    --target /opt/xdsh/python-site \
+    '/opt/xdsh/repair/xdsh-0.2.2rc5-py3-none-any.whl[gateway]'
+USER 1002:1002

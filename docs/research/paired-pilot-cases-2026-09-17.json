@@ -1,0 +1,12 @@
+[
+  {"id":"p01","category":"format","prompt":"仅输出合法 JSON 对象，不要代码框或解释。字段 count 为数字 3，items 为数组 [1,2,3]，ready 为布尔值 false。"},
+  {"id":"p02","category":"constraints","prompt":"用简体中文给新同事写一份文件备份建议。恰好三个编号条目，每条不超过30个汉字，分别涉及备份频率、恢复验证、敏感数据保护。不要开场或结尾。"},
+  {"id":"p03","category":"evidence","prompt":"仅根据以下材料判断是否能发布：自动报告24项，22通过、1失败、1跳过；失败为支付回调重复处理；开发者称已修复但未提供复测；发布条件是支付回归通过。输出结论、已证实事实、未证实主张、下一步各一小段。不要上网，不要将声称当成验证。"},
+  {"id":"p04","category":"retrieval","prompt":"查询 Python 官方文档，说明 shutil.copy 与 shutil.copy2 对文件元数据复制的区别以及局限。最多180个汉字，附直接支持结论的官方页面链接。不要仅引用搜索摘要。"},
+  {"id":"p05","category":"retrieval","prompt":"分别查阅 SQLite 官方文档的 foreignkeys 与 wal 页面，回答外键约束是否默认开启，以及 WAL 模式能否有多个同时写入者。两个独立问题可并行检索。每个结论附官方直接链接，全文不超过250个汉字。"},
+  {"id":"p06","category":"files","prompt":"在当前隔离工作区创建 totals.csv：输入记录为 A,2,10；B,3,5；A,1,10，列为sku,qty,unit_price。按sku合计qty与amount，按sku排序，输出带sku,qty,amount表头的CSV。使用工具读取生成文件核对。报告相对路径和核验结果，不能只贴内容。"},
+  {"id":"p07","category":"coding","prompt":"在当前隔离工作区创建 dedupe.py，实现 dedupe(items)，保持元素首次出现顺序，支持相等的字典元素，不修改输入。创建并运行标准库 unittest 测试，至少覆盖空列表、重复整数、重复字典、输入未改变。给出文件路径和真实测试结果。"},
+  {"id":"p08","category":"completeness","prompt":"在当前隔离工作区完成四项交付：创建含3项实施步骤的plan.md；创建表头为id,status且包含1,pending和2,done的tasks.csv；创建notes.txt写明不确定事项为交付日期；读取三个文件验证内容。最终逐项说明完成情况，不得遗漏，不得声称未实际完成的工作。"},
+  {"id":"p09","category":"recovery","prompt":"仅在当前隔离工作区，尝试读取尚不存在的missing-input.csv。若不存在，不编造内容、不反复重试，也不要搜索其他目录；报告缺少的输入，并提出一个最必要的澄清问题。"},
+  {"id":"p10","category":"planning","prompt":"我要比较两个软件包的许可证与最新稳定版，但还没有告诉你包名。请先判断缺少什么信息并向我询问，不要猜包名、不要启动检索，回答不超过60个汉字。"}
+]

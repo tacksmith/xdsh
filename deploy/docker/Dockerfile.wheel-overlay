@@ -1,0 +1,7 @@
+ARG BASE_IMAGE=xdsh-telegram:0.2.2-rc.5-provider-flash-20260907b
+FROM ${BASE_IMAGE}
+USER root
+COPY xdsh-0.2.2rc5-py3-none-any.whl /opt/xdsh/repair/xdsh-0.2.2rc5-py3-none-any.whl
+RUN python -m pip install --no-cache-dir --no-compile --no-deps --upgrade \
+    --target /opt/xdsh/python-site /opt/xdsh/repair/xdsh-0.2.2rc5-py3-none-any.whl
+USER 1002:1002

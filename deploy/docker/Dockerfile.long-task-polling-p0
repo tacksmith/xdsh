@@ -1,0 +1,7 @@
+# Long-task polling protection candidate, layered on the current 1080 RC2 image.
+FROM xdsh-test:0.2.2-rc.5-icon-output-20260918
+USER root
+COPY xdsh-0.2.2rc5-py3-none-any.whl /opt/xdsh/build/
+RUN /opt/xdsh/venv/bin/python -m pip install --no-deps --no-cache-dir --no-compile \
+    --force-reinstall /opt/xdsh/build/xdsh-0.2.2rc5-py3-none-any.whl
+USER 1000:1000

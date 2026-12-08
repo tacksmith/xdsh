@@ -1,0 +1,5 @@
+FROM xdsh-test:0.2.2-rc.5-retrieval-batch-20260917
+COPY external_gateway.py retrieval.py public_web.py task_contract.py delivery.py /opt/xdsh/python-site/xdsh/core/
+COPY external_gateway.py retrieval.py public_web.py task_contract.py delivery.py /opt/xdsh/venv/lib/python3.11/site-packages/xdsh/core/
+COPY service.py /opt/xdsh/python-site/xdsh/telegram/service.py
+COPY service.py /opt/xdsh/venv/lib/python3.11/site-packages/xdsh/telegram/service.py

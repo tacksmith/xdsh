@@ -1,0 +1,8 @@
+# Build-only candidate for the bundled Skill catalog. The running service is
+# switched separately after an idle/health check and retains a rollback image.
+FROM xdsh-test:0.2.2-rc.5-retrieval-quality-20260917
+USER root
+COPY xdsh-0.2.2rc5-py3-none-any.whl /opt/xdsh/build/
+RUN /opt/xdsh/venv/bin/python -m pip install --no-deps --no-cache-dir --no-compile \
+    --force-reinstall /opt/xdsh/build/xdsh-0.2.2rc5-py3-none-any.whl
+USER 1000:1000

@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "date": "2026-09-23",
+  "scope": "post-cutover acceptance; no runtime changes",
+  "baseline_archive": "releases/publication-xdsh-0.1.1-rc.2-final-20260922-r7",
+  "xdsh_version": "0.1.1rc2",
+  "supported_dsh_runtime": "0.1.1-rc.2",
+  "tests": {
+    "full_suite_passed": 1586,
+    "full_suite_seconds": 63.53,
+    "full_suite_warnings": 8,
+    "warning_type": "existing LiteLLM async logging teardown RuntimeWarning",
+    "exported_contracts_passed": 537,
+    "exported_contracts_seconds": 3.71,
+    "focused_answer_and_evidence_passed": 22,
+    "new_preservation_controls": 7,
+    "ruff": "passed",
+    "mypy": "passed; 223 files"
+  },
+  "artifacts": {
+    "clean_export_files": 225,
+    "clean_export_bytes": 4132652,
+    "clean_export_errors": 0,
+    "clean_export_warnings": 0,
+    "clean_export_manifest_sha256": "1e97e06886a4bab50af0727cebcc3e811f42e40f66cd06b18aad1a6f496c9335",
+    "source_date_epoch": 1788134400,
+    "fresh_build_byte_identical_to_r7": true,
+    "wheel_sha256": "f5f54d4b0c7fcf848ce603ad1e1f90ae7068ae4d8a51f706370a1995e7ec3726",
+    "sdist_sha256": "3cc260ce8f95387d98551318f5a7096e5fb19e8542074123694b40811f094fec",
+    "wheel_archive_entries": 140,
+    "sdist_archive_entries": 168,
+    "archive_verifier": "passed"
+  },
+  "remote": {
+    "host": "ubuntu-1080",
+    "container": "xdsh-tg-rc2-test",
+    "image": "xdsh-test:0.1.1-rc.2-sequence-gate-20260922-r5",
+    "image_digest": "sha256:1cf8b95770dd446db490c52dc9fd53b442a5a8d2e4f78ad8a45ed6e89e99cb37",
+    "state": "running",
+    "restart_count": 0,
+    "wheel_files_matched": 140,
+    "authorized_extra_files": ["xdsh/skills/xdsh-host-ops/SKILL.md"],
+    "active_import_path_checked": true,
+    "in_memory_event_gate_probe": "passed",
+    "heartbeat_age_seconds": 3.1,
+    "active_turns": 0,
+    "queued_turns": 0,
+    "recent_undelivered": 0,
+    "writes": "none",
+    "service_changes": "none",
+    "live_model_requests": 0,
+    "telegram_messages_sent": 0
+  },
+  "rejected_experiment": {
+    "approach": "regex-based semantic replacement of final answers",
+    "preservation_controls_failed": 5,
+    "preservation_controls_passed": 2,
+    "packaged": false,
+    "deployed": false,
+    "status": "withdrawn; regression controls retained"
+  },
+  "limitations": [
+    "Preservation controls are not a general factual-accuracy benchmark.",
+    "Cross-process wire replay remains unmeasured and unsupported by the RC2 protocol.",
+    "No GitHub or package-registry publication was performed."
+  ]
+}

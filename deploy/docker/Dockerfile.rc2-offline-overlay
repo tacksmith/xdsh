@@ -1,0 +1,22 @@
+# Overlay a trusted XDSH wheel without reintroducing pip into the runtime.
+ARG BASE_IMAGE=xdsh-test:0.2.2-rc.5-plan-sync-20260923
+FROM ${BASE_IMAGE}
+USER root
+COPY xdsh-0.2.2rc5-py3-none-any.whl /opt/xdsh/repair/xdsh-0.2.2rc5-py3-none-any.whl
+# Only replace the image's XDSH package. Dependencies and runtime state are
+# untouched; a clean package directory prevents deleted modules surviving upgrades.
+RUN python -c "import shutil,zipfile; from pathlib import PurePosixPath; z=zipfile.ZipFile('/opt/xdsh/repair/xdsh-0.2.2rc5-py3-none-any.whl'); assert all(not PurePosixPath(n).is_absolute() and '..' not in PurePosixPath(n).parts for n in z.namelist()); shutil.rmtree('/opt/xdsh/python-site/xdsh'); z.extractall('/opt/xdsh/python-site')"
+ENV PYTHONPATH=/opt/xdsh/python-site
+# Extracting a wheel does not install its console scripts. Keep this launcher
+# equivalent to the wheel entry point, with no implementation copied here.
+COPY --chmod=0555 xdsh-verify-entry.py /usr/local/bin/xdsh-verify
+# Optional operator-only exact-host exception for TUN proxy fake-IP DNS.
+# Empty by default; never apply this to untrusted web/MCP target URLs.
+ARG PROVIDER_FAKE_IP_HOSTS=""
+ENV XDSH_PROVIDER_FAKE_IP_HOSTS=${PROVIDER_FAKE_IP_HOSTS}
+# Operator-selected per-event wait windows; not total task duration limits.
+ARG PROVIDER_STREAM_IDLE_SECONDS="120"
+ARG DSH_STREAM_IDLE_SECONDS="120"
+ENV XDSH_PROVIDER_STREAM_IDLE_SECONDS=${PROVIDER_STREAM_IDLE_SECONDS}
+ENV XDSH_DSH_STREAM_IDLE_TIMEOUT_SECONDS=${DSH_STREAM_IDLE_SECONDS}
+USER 1000:1000

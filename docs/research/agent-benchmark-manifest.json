@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-08-29",
+  "purpose": "answer-free task inventory for the XDSH/Hermes agent pilot",
+  "default_model": "ark-code-latest",
+  "answer_present": false,
+  "credential_policy": "runtime environment reference only; no values in this file",
+  "remote_staging_root": "~/.xdsh/benchmarks/terminal-bench-2",
+  "tasks": [
+    {
+      "benchmark": "terminal-bench",
+      "release": "terminal-bench@2.0",
+      "task_id": "regex-log",
+      "domain": "terminal",
+      "modality": ["text", "file"],
+      "task_ref": "https://github.com/harbor-framework/terminal-bench-2/tree/main/regex-log",
+      "input_files": {
+        "instruction.md": "4f7ac05e70cf9220ea0f1e5a052c5f908cd0fa884e847d80b0bd51bae2e96f9c",
+        "task.toml": "6bc98525852755caf1fe34c174c2f10f4328adb4ce6c1968dcafe1c877e4e160"
+      },
+      "answer_present": false,
+      "requires_adapter": "terminal",
+      "status": "executed"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "release": "terminal-bench@2.0",
+      "task_id": "log-summary-date-ranges",
+      "domain": "terminal",
+      "modality": ["text", "file"],
+      "task_ref": "https://github.com/harbor-framework/terminal-bench-2/tree/main/log-summary-date-ranges",
+      "input_files": {
+        "instruction.md": "c1d4516ad4ec2238209740eaf01291df9ab48b0028a3fc5df383c6f831453484",
+        "task.toml": "9a9593673d6805ef3a301ea734e9c4dbaf80da1b37c0fe9d1f2ceea2a8c57e18"
+      },
+      "answer_present": false,
+      "requires_adapter": "terminal",
+      "status": "executed"
+    },
+    {
+      "benchmark": "terminal-bench",
+      "release": "terminal-bench@2.0",
+      "task_id": "sqlite-db-truncate",
+      "domain": "terminal",
+      "modality": ["text", "file", "binary-debugging"],
+      "task_ref": "https://github.com/harbor-framework/terminal-bench-2/tree/main/sqlite-db-truncate",
+      "input_files": {
+        "instruction.md": "465c135cd80be49023ea3ecf8f1d840c679b3a960efe425d510894e417b9d802",
+        "task.toml": "56061acd75d9933aa554aeb249b85d7d081227fca1b71a3da7e3dc97a675723e",
+        "trunc.db": "a7f00ee232fe621629dc014eb2619ac793131843ede1fd892f3b8b7e17332a5b"
+      },
+      "answer_present": false,
+      "requires_adapter": "terminal",
+      "status": "executed"
+    }
+  ],
+  "not_yet_executed": [
+    {
+      "benchmark": "gaia2",
+      "release": "v1.0-mini",
+      "requires_adapter": "authenticated-web-and-simulator",
+      "status": "blocked_adapter"
+    },
+    {
+      "benchmark": "swe-bench-verified",
+      "release": "official-fixed-release",
+      "requires_adapter": "repo-container-and-hidden-grader",
+      "status": "blocked_adapter"
+    },
+    {
+      "benchmark": "tau3-bench",
+      "release": "v1.0.1-base",
+      "requires_adapter": "simulator-and-policy-grader",
+      "status": "blocked_adapter"
+    },
+    {
+      "benchmark": "bfcl-agentic",
+      "release": "v4",
+      "requires_adapter": "function-schema-executor",
+      "status": "blocked_adapter"
+    },
+    {
+      "benchmark": "browsergym-webarena-verified",
+      "release": "fixed-browsergym-release",
+      "requires_adapter": "isolated-browser-snapshot",
+      "status": "blocked_adapter"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+ARG BASE_IMAGE=xdsh-test:0.2.2-rc.5-sequence-gate-20260922
+FROM ${BASE_IMAGE}
+
+USER root
+COPY xdsh-0.2.2rc5-py3-none-any.whl /opt/xdsh/repair/xdsh-0.2.2rc5-py3-none-any.whl
+# The hardened runtime image intentionally omits pip. Keep the overlay
+# offline and use only the standard-library archive reader. The clean RC2
+# export excludes development-only modules and the maintainer-only host skill;
+# remove those stale image files so the active package exactly matches the
+# public wheel.
+RUN python -c "import zipfile; from pathlib import Path; zipfile.ZipFile('/opt/xdsh/repair/xdsh-0.2.2rc5-py3-none-any.whl').extractall('/opt/xdsh/python-site'); Path('/opt/xdsh/python-site/xdsh/ops/canary.py').unlink(missing_ok=True); Path('/opt/xdsh/python-site/xdsh/skills/xdsh-host-ops/SKILL.md').unlink(missing_ok=True)"
+# The base image uses its venv site-packages first; make the reviewed wheel
+# overlay the active import root without installing pip into the image.
+ENV PYTHONPATH=/opt/xdsh/python-site
+USER 1002:1002

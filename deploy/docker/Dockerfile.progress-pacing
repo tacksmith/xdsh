@@ -1,0 +1,4 @@
+FROM xdsh-test:0.2.2-rc.5-integrated-compact-cancel-20260919
+USER root
+COPY service.py render.py config.py /opt/xdsh/venv/lib/python3.11/site-packages/xdsh/telegram/
+USER 1000:1000

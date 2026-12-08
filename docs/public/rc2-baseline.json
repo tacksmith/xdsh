@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "baseline": "xdsh-0.2.2-rc.5",
+  "release_state": "aligned-public-baseline",
+  "release": "xdsh-0.2.2-rc.5",
+  "release_channel": "stable",
+  "publication_order": 2,
+  "xdsh_version": "0.2.2rc5",
+  "xdsh_version_display": "0.2.2-rc.5",
+  "dsh_runtime_version": "0.2.2-rc.5",
+  "supported_dsh_runtime_versions": [
+    "0.2.2-rc.5",
+    "0.2.2-rc.2"
+  ],
+  "python_sdk_version": "0.2.2rc2",
+  "runtime_manifest": "src/xdsh/ops/dsh_runtime_package.json",
+  "runtime_entrypoint": "@deepseek-ai/dsh/lib/bin.js --profile sdk",
+  "provider_transport": "anthropic-messages-via-loopback-litellm",
+  "default_model": null,
+  "model_selection": "operator-configured exact gateway model ID; no bundled provider account",
+  "credentials": "environment-only",
+  "openai_compatible_direct": false,
+  "version_alignment": "XDSH and DSH use the same 0.2.2-rc.5 release line",
+  "candidate_policy": "additive-and-separate",
+  "artifact_policy": "reproducible-source-build; binaries are not the source of truth"
+}
