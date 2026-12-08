@@ -1,4 +1,7 @@
+import pytest
+
 from xdsh.core.events import FinishEvent, ToolResultEvent, ToolStartEvent
+from xdsh.telegram.action_summary import summarize_command
 from xdsh.telegram.render import ProgressRenderer
 
 
@@ -31,8 +34,8 @@ def test_key_action_card_summarizes_intent_not_commands() -> None:
 
     assert text is not None
     assert "🧭 关键操作" in text
-    assert "运行测试" in text
-    assert "写入文件 app.py" in text
+    assert "运行测试 tests/unit" in text
+    assert "写入文件 /tmp/project/app.py" in text
     assert "pytest tests/unit" not in text
     assert "🔄" in text
 
@@ -48,7 +51,7 @@ def test_key_action_card_is_separate_from_the_progress_card() -> None:
     assert "关键操作" not in progress
     assert actions is not None
     assert "🧭 关键操作" in actions
-    assert "查看文件 a.py" in actions
+    assert "查看文件 /tmp/a.py" in actions
 
 
 def test_key_actions_switch_to_done_and_failed_icons() -> None:
@@ -98,3 +101,23 @@ def test_finished_key_action_card_does_not_leave_a_running_marker() -> None:
     assert text is not None
     assert "🔄" not in text
     assert "✅" in text
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    (
+        ("npm install vite react", "安装依赖 vite, react"),
+        ("docker compose up -d web", "启动容器服务 web"),
+        ('git commit -m "fix parser"', "提交代码: fix parser"),
+        ("pip install -r requirements.txt", "安装依赖 (requirements.txt)"),
+        ("rg TODO src", "搜索代码「TODO」"),
+        ("pytest tests/unit -q", "运行测试 tests/unit"),
+        ("docker compose logs api", "查看容器日志 api"),
+        ("git push origin main", "推送代码到 origin main"),
+    ),
+)
+def test_command_summaries_name_the_specific_target(
+    command: str,
+    expected: str,
+) -> None:
+    assert expected in summarize_command(command, "zh-CN")

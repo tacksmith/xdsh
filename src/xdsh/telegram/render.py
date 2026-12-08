@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from xdsh.core.error_i18n import recovery_advice
@@ -52,6 +51,7 @@ from xdsh.core.presentation import (
     terminal_error_notice,
 )
 from xdsh.core.product_control import safe_outbound_text
+from xdsh.telegram.action_summary import key_action_summary
 
 TELEGRAM_TEXT_CHUNK = 3_800
 TELEGRAM_RICH_TEXT_CHUNK = 30_000
@@ -60,7 +60,6 @@ PROGRESS_OUTPUT_CHARS = 320
 PROGRESS_PENDING_CHARS = 2_000
 PROGRESS_TOOL_TYPES = 8
 PROGRESS_KEY_ACTIONS = 6
-PROGRESS_KEY_ACTION_CHARS = 90
 PROGRESS_BAR_CELLS = 14
 LONG_CONTEXT_WARNING_TOKENS = 64_000
 
@@ -1186,7 +1185,7 @@ class ProgressRenderer:
         # never enter this list.
         action = _KeyAction(
             call_id=event.call_id,
-            label=_key_action_summary(event, self.language),
+            label=key_action_summary(event, self.language),
             started_at=elapsed,
         )
         self.key_actions.append(action)
@@ -1699,130 +1698,6 @@ def redact_progress_text(text: str) -> str:
     return redacted.replace("[REDACTED TELEGRAM TOKEN]", "***").replace(
         "[REDACTED]", "***"
     )
-
-
-def _argument_basename(arguments: Mapping[str, object]) -> str | None:
-    for key in ("path", "file_path", "notebook_path"):
-        value = arguments.get(key)
-        if isinstance(value, str) and value.strip():
-            normalized = value.replace("\\", "/").rstrip("/")
-            return normalized.rsplit("/", 1)[-1] or normalized
-    return None
-
-
-def _command_summary(command: str, language: str) -> str:
-    """Describe the intent of a shell command without echoing the command."""
-
-    normalized = " ".join(command.casefold().split())
-    patterns: tuple[tuple[str, tuple[str, str, str]], ...] = (
-        (r"\b(pytest|py\.test|unittest|tox|nox)\b", ("執行測試", "运行测试", "Run tests")),
-        (r"\b(ruff|mypy|pyright|eslint|tsc|flake8|black|prettier)\b",
-         ("执行代码检查", "运行代码检查", "Run code checks")),
-        (r"\bgit\s+commit\b", ("提交代码", "提交代码", "Commit code")),
-        (r"\bgit\s+push\b", ("推送代码", "推送代码", "Push code")),
-        (r"\bgit\s+(status|diff|log|show)\b",
-         ("查看代码变更", "查看代码变更", "Inspect code changes")),
-        (r"\b(npm|pnpm|yarn|bun)\s+(install|add|ci)\b|\bpip\s+install\b|"
-         r"\buv\s+(sync|add)\b", ("安装依赖", "安装依赖", "Install dependencies")),
-        (r"\b(docker|docker-compose|podman)\b",
-         ("容器操作", "容器操作", "Container operation")),
-        (r"\b(curl|wget|http)\b", ("访问网络", "访问网络", "Network request")),
-        (r"\b(make|cmake|ninja)\b", ("构建项目", "构建项目", "Build project")),
-        (r"\b(rg|grep|ag)\b", ("搜索代码", "搜索代码", "Search code")),
-        (r"\b(cat|head|tail|less|more)\b", ("查看文件", "查看文件", "Read file")),
-        (r"\b(ls|find|tree)\b", ("查看目录", "查看目录", "List files")),
-        (r"\b(cp|mv)\b", ("复制或移动文件", "复制或移动文件", "Copy or move files")),
-        (r"\b(rm|rmdir)\b", ("删除文件", "删除文件", "Remove files")),
-        (r"\b(mkdir|touch)\b", ("创建文件或目录", "创建文件或目录", "Create files")),
-        (r"\b(sed|awk)\b", ("处理文本", "处理文本", "Process text")),
-        (r"\b(ssh|scp|rsync)\b", ("远程或同步文件", "远程或同步文件", "Remote or sync files")),
-        (r"\b(echo|printf)\b", ("输出文本", "输出文本", "Write output")),
-        (r"\b(python|python3|node|deno|bun)\b",
-         ("运行脚本", "运行脚本", "Run script")),
-    )
-    for pattern, texts in patterns:
-        if re.search(pattern, normalized):
-            return _surface_text(
-                language,
-                zh_tw=texts[0],
-                zh_cn=texts[1],
-                en=texts[2],
-            )
-    return _surface_text(
-        language,
-        zh_tw="執行命令",
-        zh_cn="执行命令",
-        en="Run command",
-    )
-
-
-def _key_action_summary(event: ToolStartEvent, language: str = "zh-TW") -> str:
-    """Summarize what the tool did; never echo raw commands or payloads."""
-
-    name = event.name.casefold()
-    arguments = event.arguments if isinstance(event.arguments, dict) else {}
-    basename = _argument_basename(arguments)
-    if name in {"bash", "shell", "exec", "command", "terminal", "run"}:
-        command = next(
-            (
-                value
-                for key in ("command", "cmd", "script")
-                if isinstance((value := arguments.get(key)), str) and value.strip()
-            ),
-            "",
-        )
-        return _command_summary(command, language)
-    file_suffix = f" {basename}" if basename else ""
-    if name in {"write", "create_file", "write_file"}:
-        return _surface_text(
-            language,
-            zh_tw=f"寫入檔案{file_suffix}",
-            zh_cn=f"写入文件{file_suffix}",
-            en=f"Write file{file_suffix}",
-        )
-    if name in {"edit", "apply_patch", "patch", "replace"}:
-        return _surface_text(
-            language,
-            zh_tw=f"修改檔案{file_suffix}",
-            zh_cn=f"修改文件{file_suffix}",
-            en=f"Edit file{file_suffix}",
-        )
-    if name in {"read", "view", "open_file"}:
-        return _surface_text(
-            language,
-            zh_tw=f"查看檔案{file_suffix}",
-            zh_cn=f"查看文件{file_suffix}",
-            en=f"Read file{file_suffix}",
-        )
-    if name in {"glob", "grep", "search", "code_search", "list", "ls"}:
-        return _surface_text(
-            language,
-            zh_tw="搜尋程式碼",
-            zh_cn="搜索代码",
-            en="Search code",
-        )
-    if name in {"web_fetch", "web_search", "fetch", "browse"}:
-        return _surface_text(
-            language,
-            zh_tw="檢索網頁",
-            zh_cn="检索网页",
-            en="Browse the web",
-        )
-    if name == "plugin_manager":
-        return _surface_text(
-            language,
-            zh_tw="管理外掛",
-            zh_cn="管理插件",
-            en="Manage plugins",
-        )
-    if name in {"task", "subagent", "agent"}:
-        return _surface_text(
-            language,
-            zh_tw="委派子任務",
-            zh_cn="委派子任务",
-            en="Delegate subtask",
-        )
-    return _tool_display(event.name, language)
 
 
 def _tool_activity(event: ToolStartEvent, language: str = "zh-TW") -> str:
