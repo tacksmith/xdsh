@@ -58,6 +58,8 @@ PROGRESS_OUTPUT_ITEMS = 3
 PROGRESS_OUTPUT_CHARS = 320
 PROGRESS_PENDING_CHARS = 2_000
 PROGRESS_TOOL_TYPES = 8
+PROGRESS_KEY_ACTIONS = 6
+PROGRESS_KEY_ACTION_CHARS = 90
 PROGRESS_BAR_CELLS = 14
 LONG_CONTEXT_WARNING_TOKENS = 64_000
 
@@ -297,6 +299,15 @@ class _ActiveTool:
 
 
 @dataclass(slots=True)
+class _KeyAction:
+    call_id: str
+    label: str
+    started_at: int
+    status: str = "running"
+    ended_at: int | None = None
+
+
+@dataclass(slots=True)
 class ProgressRenderer:
     """Build one bounded live-progress card from structured runner events."""
 
@@ -317,6 +328,7 @@ class ProgressRenderer:
     artifacts: list[str] = field(default_factory=list)
     tool_errors: dict[str, int] = field(default_factory=dict)
     active_tools: dict[str, _ActiveTool] = field(default_factory=dict)
+    key_actions: list[_KeyAction] = field(default_factory=list)
     input_tokens: int = 0
     last_input_tokens: int = 0
     last_context_tokens: int = 0
@@ -456,6 +468,7 @@ class ProgressRenderer:
                 label=_tool_activity(event, self.language),
                 started_at=elapsed,
             )
+            self._record_key_action(event, elapsed)
             self.phase = "執行工具"
             self.revision += 1
             return
@@ -463,6 +476,11 @@ class ProgressRenderer:
             if event.call_id in self.active_tools:
                 self.completed_tool_calls += 1
             self.active_tools.pop(event.call_id, None)
+            for action in reversed(self.key_actions):
+                if action.call_id == event.call_id:
+                    action.status = "error" if event.is_error else "ok"
+                    action.ended_at = elapsed
+                    break
             if event.is_error:
                 key = _tool_key(event.name or "工具")
                 self.tool_labels.setdefault(
@@ -686,6 +704,34 @@ class ProgressRenderer:
                     )
                 )
             lines.append(f"🧰 {progress_label(self.language, 'tools')}: {' · '.join(tools)}")
+        if self.key_actions:
+            lines.append(_surface_text(
+                self.language,
+                zh_tw="🧭 關鍵操作",
+                zh_cn="🧭 关键操作",
+                en="🧭 Key actions",
+            ))
+            for action in self.key_actions:
+                if action.status == "ok":
+                    icon = "✅"
+                elif action.status == "error":
+                    icon = "❌"
+                elif final:
+                    icon = "✅" if self.finished_successfully else "❌"
+                else:
+                    icon = "🔄"
+                end = (
+                    action.ended_at
+                    if action.ended_at is not None
+                    else elapsed_seconds
+                )
+                seconds = max(0, end - action.started_at)
+                suffix = (
+                    f" · {format_elapsed(seconds, language=self.language)}"
+                    if seconds >= 1
+                    else ""
+                )
+                lines.append(f"{icon} {action.label}{suffix}")
         if self.todo_items:
             stale_plan = self.todo_is_stale(elapsed_seconds)
             if not final and self.last_activity_at is not None:
@@ -1130,6 +1176,19 @@ class ProgressRenderer:
         if len(rendered) <= TELEGRAM_TEXT_CHUNK:
             return rendered
         return f"{rendered[: TELEGRAM_TEXT_CHUNK - 1]}…"
+
+    def _record_key_action(self, event: ToolStartEvent, elapsed: int) -> None:
+        # Keep one bounded, human-readable trail of concrete operations. Only
+        # small argument fields are copied; prompts, file bodies and tool output
+        # never enter this list.
+        action = _KeyAction(
+            call_id=event.call_id,
+            label=_key_action_label(event, self.language),
+            started_at=elapsed,
+        )
+        self.key_actions.append(action)
+        if len(self.key_actions) > PROGRESS_KEY_ACTIONS:
+            del self.key_actions[:-PROGRESS_KEY_ACTIONS]
 
     def _commit_pending_text(self) -> None:
         excerpt = _progress_excerpt(self.pending_text)
@@ -1637,6 +1696,37 @@ def redact_progress_text(text: str) -> str:
     return redacted.replace("[REDACTED TELEGRAM TOKEN]", "***").replace(
         "[REDACTED]", "***"
     )
+
+
+def _key_action_label(event: ToolStartEvent, language: str = "zh-TW") -> str:
+    """Build a short, redacted description of one concrete tool operation."""
+
+    label = _tool_display(event.name, language)
+    arguments = event.arguments
+    if not isinstance(arguments, dict):
+        return label
+    detail = ""
+    for key in ("command", "cmd", "script"):
+        value = arguments.get(key)
+        if isinstance(value, str) and value.strip():
+            detail = value.strip().splitlines()[0]
+            break
+    if not detail:
+        for key in ("path", "file_path", "notebook_path"):
+            value = arguments.get(key)
+            if isinstance(value, str) and value.strip():
+                normalized = value.replace("\\", "/").rstrip("/")
+                detail = normalized.rsplit("/", 1)[-1] or normalized
+                break
+    if not detail:
+        for key in ("pattern", "query", "url", "plugin"):
+            value = arguments.get(key)
+            if isinstance(value, str) and value.strip():
+                detail = value.strip()
+                break
+    if not detail:
+        return label
+    return f"{label} · {clip_text(redact_progress_text(detail), PROGRESS_KEY_ACTION_CHARS)}"
 
 
 def _tool_activity(event: ToolStartEvent, language: str = "zh-TW") -> str:
