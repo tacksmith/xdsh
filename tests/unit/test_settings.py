@@ -22,6 +22,13 @@ from xdsh.core.settings import (
 )
 
 
+def test_settings_reject_invalid_reasoning_efforts(tmp_path: Path) -> None:
+    del tmp_path
+    for invalid in (("low", "low"), ("low", "ultra"), ()):
+        with pytest.raises(ValueError):
+            ModelSettings(id="tiered", reasoning=True, reasoning_efforts=invalid)
+
+
 def test_settings_store_round_trips_non_secret_model_preferences(tmp_path: Path) -> None:
     path = tmp_path / "config" / "settings.json"
     store = JsonSettingsStore(path)
@@ -35,6 +42,7 @@ def test_settings_store_round_trips_non_secret_model_preferences(tmp_path: Path)
                 id="team-code-model",
                 provider="team-cloud",
                 reasoning=True,
+                reasoning_efforts=("low", "high", "max"),
                 context_window_tokens=200_000,
                 max_output_tokens=16_384,
                 thinking=True,
@@ -57,6 +65,7 @@ def test_settings_store_round_trips_non_secret_model_preferences(tmp_path: Path)
     assert profile.vision is True
     assert profile.audio is False
     assert profile.structured_output is True
+    assert profile.reasoning_efforts == ("low", "high", "max")
 
 
 async def test_operator_labels_cannot_override_gateway_route_identity(tmp_path: Path) -> None:

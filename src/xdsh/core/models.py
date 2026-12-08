@@ -107,6 +107,11 @@ class ModelRouteHealth:
             raise ValueError("model health detail must be a short single-line code")
 
 
+_REASONING_EFFORT_LEVELS = frozenset(
+    {"minimal", "low", "medium", "high", "xhigh", "max"}
+)
+
+
 @dataclass(frozen=True, slots=True)
 class ModelProfile:
     """Optional capabilities for one live model route.
@@ -118,6 +123,9 @@ class ModelProfile:
 
     id: str
     reasoning: bool | None = None
+    # Declared native effort levels for this route (official catalog order).
+    # "off" is always available as the explicit disable value.
+    reasoning_efforts: tuple[str, ...] | None = None
     context_window_tokens: int | None = None
     max_output_tokens: int | None = None
     thinking: bool | None = None
@@ -131,6 +139,16 @@ class ModelProfile:
             raise ValueError("model profile contains an invalid model ID")
         if self.reasoning is not None and not isinstance(self.reasoning, bool):
             raise ValueError("model reasoning capability must be boolean when set")
+        if self.reasoning_efforts is not None:
+            if not isinstance(self.reasoning_efforts, tuple) or not self.reasoning_efforts:
+                raise ValueError("model reasoning efforts must be a non-empty tuple")
+            if len(set(self.reasoning_efforts)) != len(self.reasoning_efforts):
+                raise ValueError("model reasoning efforts must not repeat")
+            if any(
+                effort not in _REASONING_EFFORT_LEVELS
+                for effort in self.reasoning_efforts
+            ):
+                raise ValueError("model reasoning effort level is unsupported")
         if self.context_window_tokens is not None and not (
             1_024 <= self.context_window_tokens <= 10_000_000
         ):

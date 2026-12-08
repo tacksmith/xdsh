@@ -11,10 +11,30 @@ Status: **running** (started 2026-12-08 11:27 local)
 - Workspaces: `~/.xdsh-02/telegram/workspaces`
 - Logs: `~/.xdsh-02/logs/telegram.log`
 - PID file: `~/.xdsh-02/logs/telegram.pid`
+- Model gateway: `http://127.0.0.1:4002` (own registry, separate from the
+  production 4001 gateway)
+- Gateway logs/PID: `~/.xdsh-02/logs/gateway.log`, `gateway.pid`
+- Providers root: `~/.xdsh-02/config/providers` (OpenCode Go routes)
 
 The canary reuses the existing loopback LiteLLM gateway and its credential,
 reads no production Telegram token, and shares no session/queue/history with
 `xdsh-mac`.
+
+## OpenCode Go model import
+
+`scripts/import_opencode_go.py` imports every chat model whose protocol XDSH
+can bridge (Chat Completions, Anthropic Messages, Gemini generate-content):
+context/output limits and the official reasoning effort tiers are written to
+`settings.json`. Responses-only, decision and embedding models are skipped and
+reported.
+
+The provider credential env is `OPENCODE_GO_API_KEY`; inference stays
+unavailable until that key is written to `provider-secrets.env`. Re-run the
+importer after refreshing the catalog:
+
+```sh
+0.2/.venv/bin/python scripts/import_opencode_go.py --root ~/.xdsh-02
+```
 
 ## Checks
 

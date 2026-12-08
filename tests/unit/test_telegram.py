@@ -5617,6 +5617,44 @@ async def test_reasoning_controls_use_chat_locale_end_to_end(tmp_path: Path, loc
     await service.shutdown()
 
 
+async def test_reasoning_selector_uses_declared_model_tiers(tmp_path: Path) -> None:
+    api = FakeTelegramApi()
+    service = TelegramService(
+        replace(_config(tmp_path), model="tiered"),
+        api=api,
+        runner=FakeRunner(),
+        models=FakeModelCatalog(
+            ModelProvider(id="vendor", models=("tiered",)),
+            profiles=(
+                ModelProfile(
+                    "tiered",
+                    reasoning=True,
+                    reasoning_efforts=("low", "high"),
+                ),
+            ),
+        ),
+    )
+
+    await service.handle_update(_update("/reasoning"))
+    callbacks = {
+        button.callback_data
+        for row in api.keyboards[-1][2].rows
+        for button in row
+    }
+    assert callbacks == {
+        "reasoning.select.off",
+        "reasoning.select.low",
+        "reasoning.select.high",
+    }
+
+    await service.handle_update(_update("/reasoning medium"))
+    assert any(
+        "不支援" in text and "/reasoning off / low / high" in text
+        for _, text in api.messages
+    )
+    await service.shutdown()
+
+
 async def test_thinking_selector_respects_explicit_model_capability(
     tmp_path: Path,
 ) -> None:

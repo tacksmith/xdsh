@@ -41,6 +41,7 @@ _MODEL_KEYS = frozenset(
         "id",
         "provider",
         "reasoning",
+        "reasoning_efforts",
         "context_window_tokens",
         "max_output_tokens",
         "thinking",
@@ -81,6 +82,7 @@ class ModelSettings:
     id: str
     provider: str | None = None
     reasoning: bool | None = None
+    reasoning_efforts: tuple[str, ...] | None = None
     context_window_tokens: int | None = None
     max_output_tokens: int | None = None
     thinking: bool | None = None
@@ -98,6 +100,7 @@ class ModelSettings:
         ModelProfile(
             id=self.id,
             reasoning=self.reasoning,
+            reasoning_efforts=self.reasoning_efforts,
             context_window_tokens=self.context_window_tokens,
             max_output_tokens=self.max_output_tokens,
             thinking=self.thinking,
@@ -398,6 +401,11 @@ def _apply_settings(
                     if configured.reasoning is not None
                     else base.reasoning
                 ),
+                reasoning_efforts=(
+                    configured.reasoning_efforts
+                    if configured.reasoning_efforts is not None
+                    else base.reasoning_efforts
+                ),
                 context_window_tokens=(
                     configured.context_window_tokens
                     if configured.context_window_tokens is not None
@@ -463,6 +471,11 @@ def _encode_settings(settings: XdshSettings) -> dict[str, object]:
                     "id": item.id,
                     "provider": item.provider,
                     "reasoning": item.reasoning,
+                    "reasoning_efforts": (
+                        list(item.reasoning_efforts)
+                        if item.reasoning_efforts is not None
+                        else None
+                    ),
                     "context_window_tokens": item.context_window_tokens,
                     "max_output_tokens": item.max_output_tokens,
                     "thinking": item.thinking,
@@ -576,6 +589,16 @@ def _decode_model(value: dict[str, object]) -> ModelSettings:
     reasoning = value.get("reasoning")
     if reasoning is not None and not isinstance(reasoning, bool):
         raise SettingsError("model reasoning must be boolean")
+    raw_efforts = value.get("reasoning_efforts")
+    efforts: tuple[str, ...] | None = None
+    if raw_efforts is not None:
+        if (
+            not isinstance(raw_efforts, list)
+            or not raw_efforts
+            or any(not isinstance(item, str) or not item for item in raw_efforts)
+        ):
+            raise SettingsError("model reasoning_efforts must be a non-empty string list")
+        efforts = tuple(cast(list[str], raw_efforts))
     capabilities: dict[str, bool | None] = {}
     for name in ("thinking", "tools", "vision", "audio", "structured_output"):
         capability = value.get(name)
@@ -586,6 +609,7 @@ def _decode_model(value: dict[str, object]) -> ModelSettings:
         id=_required_string(value.get("id"), "model id"),
         provider=_optional_string(value.get("provider"), "model provider"),
         reasoning=reasoning,
+        reasoning_efforts=efforts,
         context_window_tokens=_optional_integer(
             value.get("context_window_tokens"), "model context_window_tokens"
         ),

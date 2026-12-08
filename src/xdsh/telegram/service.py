@@ -5903,6 +5903,16 @@ class TelegramService:
             "" if _model_supports_reasoning(current.model, directory) else
             "\n\n" + settings_text(locale, "unsupported", model=current.model, command="/reasoning")
         )
+        allowed = _model_reasoning_efforts(current.model, directory)
+        if allowed is not None:
+            labels = {
+                effort: label
+                for effort, label in labels.items()
+                if effort == "off" or effort in allowed
+            }
+        current_label = labels.get(
+            current.reasoning_effort, labels["off"],
+        )
         buttons = [
             InlineKeyboardButton(
                 text=("✓ " if effort == current.reasoning_effort else "") + label,
@@ -5913,7 +5923,7 @@ class TelegramService:
         await self._send(
             chat_id,
             f"🧠 {settings_text(locale, 'reasoning')}\n{current.name}\n"
-            f"{labels[current.reasoning_effort]}\n\n"
+            f"{current_label}\n\n"
             f"{settings_text(locale, 'budget')}{support_notice}",
             reply_markup=_keyboard(buttons),
         )
@@ -5934,6 +5944,15 @@ class TelegramService:
         if effort != "off" and not _model_supports_reasoning(current.model, directory):
             await self._send(chat_id, settings_text(
                 locale, "unsupported", model=current.model, command="/reasoning",
+            ))
+            return
+        allowed = _model_reasoning_efforts(current.model, directory)
+        if effort != "off" and allowed is not None and effort not in allowed:
+            await self._send(chat_id, settings_text(
+                locale,
+                "unsupported",
+                model=current.model,
+                command="/reasoning " + " / ".join(("off", *allowed)),
             ))
             return
         if self._chat_busy(chat_id):
@@ -9466,6 +9485,17 @@ def _parse_plugin_arguments(value: str) -> tuple[tuple[str, ...], str | None]:
         values.append(token)
         index += 1
     return tuple(values), profile
+
+
+def _model_reasoning_efforts(
+    model: str,
+    directory: ModelDirectory | None = None,
+) -> tuple[str, ...] | None:
+    """Return the model's declared native effort levels, if configured."""
+
+    if directory is not None and model in directory.models:
+        return directory.profile_for(model).reasoning_efforts
+    return None
 
 
 def _model_supports_reasoning(model: str, directory: ModelDirectory | None = None) -> bool:

@@ -58,6 +58,8 @@ XDSH_KEEP_AWAKE=replace-with-keep-awake
 # Character limit for the displayed final answer (not a task/token budget).
 XDSH_TELEGRAM_MAX_ANSWER_CHARS=200000
 XDSH_SETTINGS_PATH=~/.xdsh/config/settings.json
+# Executable provider connections for /model setup; no credential lives here.
+XDSH_PROVIDERS_ROOT=~/.xdsh/config/providers
 # Optional provider grouping; settings.json can declare aliases omitted by
 # LiteLLM /model/info. This line contains no endpoint or credential.
 # XDSH_MODEL_PROVIDER_ALIASES=volc-coding=ark-code-latest;local-llama=qwen-local
@@ -119,6 +121,8 @@ XDSH_LITELLM_API_KEY=replace-with-loopback-gateway-key
 XDSH_LITELLM_MODEL=replace-with-exact-model-id
 XDSH_DEFAULT_LANGUAGE=replace-with-xdsh-language
 XDSH_SETTINGS_PATH=~/.xdsh/config/settings.json
+# Executable provider connections for /model setup; no credential lives here.
+XDSH_PROVIDERS_ROOT=~/.xdsh/config/providers
 # Optional provider grouping; settings.json can declare aliases omitted by
 # LiteLLM /model/info. This line contains no endpoint or credential.
 # XDSH_MODEL_PROVIDER_ALIASES=volc-coding=ark-code-latest;local-llama=qwen-local
@@ -263,6 +267,26 @@ def initialize_xdsh(
         created,
         existing,
     )
+    # /model setup needs an explicit providers root even before the operator
+    # registers a route; an absent root is reported as "configure providers
+    # root" and looks like a defect. Seed an empty, credential-free registry.
+    _ensure_directory(
+        safe_root / "config" / "providers", safe_root, created, existing,
+    )
+    _write_if_absent(
+        safe_root / "config" / "providers" / "connections.json",
+        '{\n  "schema_version": 1,\n  "routes": []\n}\n',
+        safe_root,
+        created,
+        existing,
+    )
+    _write_if_absent(
+        safe_root / "config" / "providers" / "provider-secrets.env",
+        "# Provider credentials live here; keep mode 0600 and never commit.\n",
+        safe_root,
+        created,
+        existing,
+    )
     # Keep the optional channel setup discoverable in every installation mode;
     # it is a placeholder-only file and does not activate a listener.
     _write_if_absent(
@@ -291,7 +315,12 @@ def initialize_xdsh(
             _ensure_directory(safe_root / relative, safe_root, created, existing)
         _write_if_absent(
             safe_root / "config" / "cli.env.example",
-            _render_template(_CLI_ENV_TEMPLATE, runtime_command, selected_language),
+            _render_template(
+                _CLI_ENV_TEMPLATE,
+                runtime_command,
+                selected_language,
+                root=safe_root,
+            ),
             safe_root,
             created,
             existing,
@@ -299,7 +328,12 @@ def initialize_xdsh(
         if write_env:
             _write_if_absent(
                 safe_root / "config" / "cli.env",
-                _render_template(_CLI_ENV_TEMPLATE, runtime_command, selected_language),
+                _render_template(
+                _CLI_ENV_TEMPLATE,
+                runtime_command,
+                selected_language,
+                root=safe_root,
+            ),
                 safe_root,
                 created,
                 existing,
@@ -315,8 +349,13 @@ def initialize_xdsh(
             _ensure_directory(safe_root / relative, safe_root, created, existing)
         _write_if_absent(
             safe_root / "config" / "telegram.env.example",
-            _render_template(_TELEGRAM_ENV_TEMPLATE, runtime_command, selected_language,
-                             keep_awake),
+            _render_template(
+                _TELEGRAM_ENV_TEMPLATE,
+                runtime_command,
+                selected_language,
+                keep_awake,
+                root=safe_root,
+            ),
             safe_root,
             created,
             existing,
@@ -430,8 +469,12 @@ def _render_template(
     runtime_command: str | None,
     language: str,
     keep_awake: str = "off",
+    *,
+    root: Path | None = None,
 ) -> str:
     rendered_template = template.replace("replace-with-xdsh-language", language)
+    if root is not None:
+        rendered_template = rendered_template.replace("~/.xdsh", str(root))
     rendered_template = rendered_template.replace("replace-with-keep-awake", keep_awake)
     if runtime_command is None:
         return rendered_template
