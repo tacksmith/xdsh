@@ -48,6 +48,27 @@ reads no production Telegram token, and shares no session/queue/history with
   "Allow paid endpoints that train on request data" in the OpenCode privacy
   settings; `subq-savant-1.4-free` works without it.
 
+## Go catalog vs Zen Free catalog (important)
+
+Two catalogs exist and must not be confused:
+
+| Catalog | Endpoint | Chat models | Zero-cost chat |
+| --- | --- | --- | --- |
+| OpenCode Go (included in the Go plan) | `/zen/go/v1/models` | 30 | 3 |
+| OpenCode Zen (free tier) | `/zen/v1/models` | 84 | 11 |
+
+The Free tab in the OpenCode console lists **Zen free models** such as
+`deepseek-v4.1-flash-free`, `big-pickle`, `flint-40b-free`. They are **not
+included in OpenCode Go**: the Go inference endpoint rejects them with
+"isn't included in OpenCode Go", and the Zen endpoint answers
+`FreeUsageLimitError` for API clients. XDSH imports the Go catalog only; the
+11 Zen free models would need a Zen credential and API access, and can be
+added as a third group later if that access is confirmed.
+
+The three zero-cost Go models are `iceman-contributor-free`,
+`beam-contributor` and `subq-savant-1.4-free`; the first two additionally
+require the OpenCode privacy consent for training endpoints.
+
 ## OpenCode Go model import
 
 `scripts/import_opencode_go.py` imports every chat model whose protocol XDSH
