@@ -25,6 +25,7 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Protocol, cast
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -202,8 +203,13 @@ class LiteLlmMessagesBackend:
                 # An unknown model ID is not evidence that the upstream rejects
                 # this user-selected field. Preserve it; do not drop or retry it.
                 arguments["allowed_openai_params"] = ["reasoning_effort"]
-        client = httpx.AsyncClient(follow_redirects=False, timeout=self.stream_idle_seconds,
-                                   trust_env=False)
+        route_headers = dict(route.headers)
+        client = httpx.AsyncClient(
+            follow_redirects=False,
+            timeout=self.stream_idle_seconds,
+            trust_env=False,
+            headers=route_headers or None,
+        )
         arguments.update(
             model=f"{route.engine}/{route.model}",
             api_base=route.base_url,
@@ -211,6 +217,10 @@ class LiteLlmMessagesBackend:
             num_retries=0,
             timeout=self.stream_idle_seconds,
         )
+        if route_headers:
+            # Per-request headers win over SDK defaults (for example a
+            # product user agent and a stable x-opencode-session).
+            arguments["extra_headers"] = dict(route_headers)
         if route.api_version:
             arguments["api_version"] = route.api_version
         if route.engine in {"openai", "azure"}:
@@ -523,7 +533,11 @@ class ModelGatewayServer:
             def do_POST(self) -> None:
                 if not self.authorize():
                     return
-                if self.path != "/v1/messages":
+                parsed_path = urlsplit(self.path)
+                if (
+                    parsed_path.path != "/v1/messages"
+                    or parsed_path.query not in {"", "beta=true"}
+                ):
                     self.reply(404, {"error": "Not found"})
                     return
                 if not owner._capacity.acquire(blocking=False):

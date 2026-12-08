@@ -118,6 +118,9 @@ class ProviderConnection:
     base_url: str
     credential_env: str
     api_version: str | None = None
+    # Non-secret upstream headers (for example a client session id or a
+    # product user agent). Credential-bearing header names are rejected.
+    headers: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.model, str) or _ID.fullmatch(self.model) is None:
@@ -138,6 +141,36 @@ class ProviderConnection:
             raise ProviderError("Invalid API version")
         if self.engine == "azure" and self.api_version is None:
             raise ProviderError("Azure requires an explicit API version")
+        if not isinstance(self.headers, tuple | list) or len(self.headers) > 8:
+            raise ProviderError("Provider headers must be a bounded list")
+        seen: set[str] = set()
+        normalized: list[tuple[str, str]] = []
+        for item in self.headers:
+            if not isinstance(item, tuple | list) or len(item) != 2:
+                raise ProviderError("Each provider header must be a name/value pair")
+            name, value = item
+            if not isinstance(name, str) or re.fullmatch(
+                r"[A-Za-z0-9-]{1,64}", name,
+            ) is None:
+                raise ProviderError("Invalid provider header name")
+            if name.casefold() in {
+                "authorization", "x-api-key", "api-key", "cookie",
+                "proxy-authorization", "host", "content-length",
+                "connection", "transfer-encoding",
+            }:
+                raise ProviderError("Credential and transport headers are not allowed")
+            if name.casefold() in seen:
+                raise ProviderError("Duplicate provider header")
+            if (
+                not isinstance(value, str)
+                or len(value) > 512
+                or "\r" in value
+                or "\n" in value
+            ):
+                raise ProviderError("Invalid provider header value")
+            seen.add(name.casefold())
+            normalized.append((name, value))
+        object.__setattr__(self, "headers", tuple(normalized))
 
     @property
     def route_id(self) -> str:

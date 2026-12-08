@@ -20,6 +20,19 @@ The canary reuses the existing loopback LiteLLM gateway and its credential,
 reads no production Telegram token, and shares no session/queue/history with
 `xdsh-mac`.
 
+## OpenCode Go (Zen Go) provider
+
+- Endpoint: `https://opencode.ai/inference/go/anthropic` (Anthropic Messages)
+- Credential env: `OPENCODE_GO_API_KEY` (stored only in
+  `providers/provider-secrets.env`, mode 0600)
+- Imported: **30 chat models** (decision and embedding models are not chat
+  routes). Each route sends a stable `x-opencode-session` and the
+  `xdsh/0.2.2` user agent, as the Go plan requires.
+- Per-model settings: context/output limits and the official reasoning effort
+  tiers; `/reasoning` only offers the tiers declared for the selected model
+  (plus `off`).
+- Default canary model: `deepseek-v4.1-flash`.
+
 ## OpenCode Go model import
 
 `scripts/import_opencode_go.py` imports every chat model whose protocol XDSH

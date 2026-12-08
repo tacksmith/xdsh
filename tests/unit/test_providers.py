@@ -24,6 +24,42 @@ def connection(model: str = "deepseek-v4-flash") -> ProviderConnection:
     )
 
 
+def test_connection_accepts_and_normalizes_non_secret_headers() -> None:
+    route = ProviderConnection(
+        "m1",
+        "opencode-go",
+        "anthropic",
+        "https://opencode.ai/inference/go/anthropic",
+        "OPENCODE_GO_API_KEY",
+        headers=[
+            ["x-opencode-session", "session-id"],
+            ["User-Agent", "xdsh/0.2.2"],
+        ],
+    )
+    assert route.headers == (
+        ("x-opencode-session", "session-id"),
+        ("User-Agent", "xdsh/0.2.2"),
+    )
+    with pytest.raises(ProviderError, match="not allowed"):
+        ProviderConnection(
+            "m1",
+            "opencode-go",
+            "anthropic",
+            "https://opencode.ai/inference/go/anthropic",
+            "OPENCODE_GO_API_KEY",
+            headers=[["Authorization", "Bearer synthetic"]],
+        )
+    with pytest.raises(ProviderError, match="Duplicate"):
+        ProviderConnection(
+            "m1",
+            "opencode-go",
+            "anthropic",
+            "https://opencode.ai/inference/go/anthropic",
+            "OPENCODE_GO_API_KEY",
+            headers=[["X-Test", "a"], ["x-test", "b"]],
+        )
+
+
 def test_registration_requires_approval_and_never_replaces_existing_model(tmp_path: Path) -> None:
     registry = ProviderRegistry(tmp_path / "providers")
     with pytest.raises(ProviderError, match="confirmation"):

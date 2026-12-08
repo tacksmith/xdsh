@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import urllib.request
+import uuid
 from pathlib import Path
 
 from xdsh.core.providers import ProviderConnection
@@ -27,11 +28,10 @@ from xdsh.core.settings import (
 )
 
 CATALOG_URL = "https://opencode.ai/zen/go/v1/models"
-PROTOCOLS = (
-    ("chat-completions", "openai"),
-    ("messages", "anthropic"),
-    ("generate-content", "gemini"),
-)
+# OpenCode documents that every text model also works through the other APIs;
+# Console translates them. XDSH's gateway is Anthropic-Messages native, so use
+# that endpoint for every chat model.
+ANTHROPIC_BASE = "https://opencode.ai/inference/go/anthropic"
 
 
 def _load_catalog(path: Path | None) -> list[dict[str, object]]:
@@ -42,6 +42,13 @@ def _load_catalog(path: Path | None) -> list[dict[str, object]]:
 
 
 def _routes(models: list[dict[str, object]], provider: str, credential_env: str):
+    session = str(
+        uuid.uuid5(uuid.NAMESPACE_URL, f"https://opencode.ai/inference/go/{provider}")
+    )
+    headers = (
+        ("x-opencode-session", session),
+        ("User-Agent", "xdsh/0.2.2"),
+    )
     routes: list[ProviderConnection] = []
     settings: list[ModelSettings] = []
     skipped: list[tuple[str, str]] = []
@@ -50,28 +57,15 @@ def _routes(models: list[dict[str, object]], provider: str, credential_env: str)
         if item.get("type") != "chat":
             skipped.append((model_id, "non-chat"))
             continue
-        api = item.get("api") if isinstance(item.get("api"), dict) else {}
-        selected = next(
-            ((name, engine) for name, engine in PROTOCOLS if name in api),
-            None,
-        )
-        if selected is None:
-            skipped.append((model_id, "unsupported-protocol"))
-            continue
-        protocol, engine = selected
-        spec = api.get(protocol) if isinstance(api.get(protocol), dict) else {}
-        base_url = spec.get("base_url")
-        if not isinstance(base_url, str) or not base_url:
-            skipped.append((model_id, "missing-base-url"))
-            continue
         try:
             routes.append(
                 ProviderConnection(
                     model=model_id,
                     provider=provider,
-                    engine=engine,
-                    base_url=base_url,
+                    engine="anthropic",
+                    base_url=ANTHROPIC_BASE,
                     credential_env=credential_env,
+                    headers=headers,
                 )
             )
         except ValueError as error:
@@ -101,7 +95,7 @@ def _routes(models: list[dict[str, object]], provider: str, credential_env: str)
                     int(limit["context"]) if isinstance(limit.get("context"), int) else None
                 ),
                 max_output_tokens=(
-                    int(limit["output"])
+                    min(int(limit["output"]), 2_000_000)
                     if isinstance(limit.get("output"), int) and limit["output"] > 0
                     else None
                 ),
@@ -163,6 +157,7 @@ def main() -> int:
                 "base_url": route.base_url,
                 "credential_env": route.credential_env,
                 "api_version": route.api_version,
+                "headers": [list(pair) for pair in route.headers],
             }
             for route in (*existing_routes, *routes)
         ],
