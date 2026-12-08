@@ -32,6 +32,21 @@ reads no production Telegram token, and shares no session/queue/history with
   tiers; `/reasoning` only offers the tiers declared for the selected model
   (plus `off`).
 - Default canary model: `deepseek-v4.1-flash`.
+- `/model` exposes two intermediate groups: **OpenCode Go · Free** (3
+  zero-cost models) and **OpenCode Go · Paid** (27 models). Grouping is
+  provider metadata in `settings.json`; no extra UI layer is required.
+- XDSH does **not** poll the OpenCode Console. Toggling Free Models there does
+  not change the registry; re-run the importer to refresh. Use `--no-free` to
+  mirror a disabled Free toggle:
+
+```sh
+0.2/.venv/bin/python scripts/import_opencode_go.py --root ~/.xdsh-02 --no-free
+```
+
+  Two of the three free models (`iceman-contributor-free`,
+  `beam-contributor`) additionally require enabling
+  "Allow paid endpoints that train on request data" in the OpenCode privacy
+  settings; `subq-savant-1.4-free` works without it.
 
 ## OpenCode Go model import
 

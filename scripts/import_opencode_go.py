@@ -41,7 +41,26 @@ def _load_catalog(path: Path | None) -> list[dict[str, object]]:
         return list(json.loads(response.read())["data"])
 
 
-def _routes(models: list[dict[str, object]], provider: str, credential_env: str):
+def _is_free(item: dict[str, object]) -> bool:
+    cost = item.get("cost") if isinstance(item.get("cost"), dict) else {}
+    text = cost.get("text") if isinstance(cost.get("text"), dict) else {}
+    price_in = None
+    price_out = None
+    if isinstance(text.get("input"), dict):
+        price_in = text["input"].get("price")
+    if isinstance(text.get("output"), dict):
+        price_out = text["output"].get("price")
+    return price_in == 0 and price_out == 0
+
+
+def _routes(
+    models: list[dict[str, object]],
+    provider: str,
+    credential_env: str,
+    *,
+    split_free: bool,
+    include_free: bool = True,
+):
     session = str(
         uuid.uuid5(uuid.NAMESPACE_URL, f"https://opencode.ai/inference/go/{provider}")
     )
@@ -57,11 +76,21 @@ def _routes(models: list[dict[str, object]], provider: str, credential_env: str)
         if item.get("type") != "chat":
             skipped.append((model_id, "non-chat"))
             continue
+        if not include_free and _is_free(item):
+            skipped.append((model_id, "free-disabled"))
+            continue
+        group = (
+            f"{provider}-free"
+            if split_free and _is_free(item)
+            else f"{provider}-paid"
+            if split_free
+            else provider
+        )
         try:
             routes.append(
                 ProviderConnection(
                     model=model_id,
-                    provider=provider,
+                    provider=group,
                     engine="anthropic",
                     base_url=ANTHROPIC_BASE,
                     credential_env=credential_env,
@@ -88,7 +117,7 @@ def _routes(models: list[dict[str, object]], provider: str, credential_env: str)
         settings.append(
             ModelSettings(
                 id=model_id,
-                provider=provider,
+                provider=group,
                 reasoning=bool(efforts) if efforts else None,
                 reasoning_efforts=efforts or None,
                 context_window_tokens=(
@@ -128,14 +157,34 @@ def main() -> int:
     parser.add_argument("--credential-env", default="OPENCODE_GO_API_KEY")
     parser.add_argument("--catalog", type=Path, default=None)
     parser.add_argument("--api-key", default=None)
+    parser.add_argument(
+        "--single-group",
+        action="store_true",
+        help="keep one provider group instead of Free/Paid",
+    )
+    parser.add_argument(
+        "--no-free",
+        action="store_true",
+        help="skip zero-cost models (mirror a disabled Free Models toggle)",
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
     root = args.root.expanduser().resolve()
     providers = root / "config" / "providers"
     providers.mkdir(mode=0o700, parents=True, exist_ok=True)
+    split_free = not args.single_group
     routes, models, skipped = _routes(
-        _load_catalog(args.catalog), args.provider, args.credential_env
+        _load_catalog(args.catalog),
+        args.provider,
+        args.credential_env,
+        split_free=split_free,
+        include_free=not args.no_free,
+    )
+    group_ids = (
+        {args.provider, f"{args.provider}-free", f"{args.provider}-paid"}
+        if split_free
+        else {args.provider}
     )
 
     connections_path = providers / "connections.json"
@@ -145,21 +194,24 @@ def main() -> int:
         existing_routes = [
             route
             for route in document.get("routes", [])
-            if route.get("provider") != args.provider
+            if route.get("provider") not in group_ids
         ]
     payload = {
         "schema_version": 1,
         "routes": [
-            {
-                "model": route.model,
-                "provider": route.provider,
-                "engine": route.engine,
-                "base_url": route.base_url,
-                "credential_env": route.credential_env,
-                "api_version": route.api_version,
-                "headers": [list(pair) for pair in route.headers],
-            }
-            for route in (*existing_routes, *routes)
+            *existing_routes,
+            *[
+                {
+                    "model": route.model,
+                    "provider": route.provider,
+                    "engine": route.engine,
+                    "base_url": route.base_url,
+                    "credential_env": route.credential_env,
+                    "api_version": route.api_version,
+                    "headers": [list(pair) for pair in route.headers],
+                }
+                for route in routes
+            ],
         ],
     }
     temporary = connections_path.with_suffix(".json.tmp")
@@ -171,18 +223,23 @@ def main() -> int:
     store = JsonSettingsStore(settings_path)
     previous = store.load() if settings_path.is_file() else XdshSettings()
     kept_models = tuple(
-        model for model in previous.models if model.provider != args.provider
+        model for model in previous.models if model.provider not in group_ids
     )
     kept_providers = tuple(
-        provider for provider in previous.providers if provider.id != args.provider
+        provider for provider in previous.providers if provider.id not in group_ids
+    )
+    new_providers = (
+        (
+            ProviderSettings(id=f"{args.provider}-free", label="OpenCode Go · Free"),
+            ProviderSettings(id=f"{args.provider}-paid", label="OpenCode Go · Paid"),
+        )
+        if split_free
+        else (ProviderSettings(id=args.provider, label="OpenCode Go"),)
     )
     store.save(
         XdshSettings(
             default_model=previous.default_model,
-            providers=(
-                *kept_providers,
-                ProviderSettings(id=args.provider, label="OpenCode Go"),
-            ),
+            providers=(*kept_providers, *new_providers),
             models=(*kept_models, *models),
         )
     )
@@ -205,6 +262,12 @@ def main() -> int:
     summary = {
         "models": len(models),
         "routes": len(routes),
+        "free_models": sum(
+            1 for model in models if model.provider.endswith("-free")
+        ),
+        "paid_models": sum(
+            1 for model in models if model.provider.endswith("-paid")
+        ),
         "skipped": skipped,
         "credential_env": args.credential_env,
         "credential_written": credential_written,
