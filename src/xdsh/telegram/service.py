@@ -479,6 +479,7 @@ class TelegramService:
         *,
         api: TelegramApi,
         runner: AgentRunner,
+        hitl_runner: AgentRunner | None = None,
         models: ModelCatalog | None = None,
         sessions: TelegramSessionRegistry | None = None,
         learning: LearningLedger | None = None,
@@ -511,7 +512,9 @@ class TelegramService:
     ) -> None:
         self.config = config
         self._api = api
-        self._hitl_runner = runner
+        # Wrappers (rate-limit, fallback, run guard) do not implement native
+        # HITL; keep the concrete runner that owns the pending requests.
+        self._hitl_runner = hitl_runner or runner
         self._hitl_requests: dict[
             str, tuple[int, tuple[dict[str, JsonValue], ...], str]
         ] = {}
@@ -10217,6 +10220,7 @@ async def _run_service(config: TelegramConfig) -> None:
         config,
         api=api,
         runner=runner,
+        hitl_runner=dsh_runner,
         models=models,
         learning_reviewer=learning_reviewer,
         skill_reviewer=learning_reviewer,

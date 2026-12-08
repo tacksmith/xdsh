@@ -5617,6 +5617,34 @@ async def test_reasoning_controls_use_chat_locale_end_to_end(tmp_path: Path, loc
     await service.shutdown()
 
 
+async def test_hitl_callback_reaches_raw_runner_not_transport_wrapper(
+    tmp_path: Path,
+) -> None:
+    class HitlTarget:
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, object]] = []
+
+        def respond_hitl(self, request_id: str, value: object) -> bool:
+            self.calls.append((request_id, value))
+            return True
+
+    api = FakeTelegramApi()
+    target = HitlTarget()
+    service = TelegramService(
+        _config(tmp_path),
+        api=api,
+        runner=FakeRunner(),
+        hitl_runner=target,
+    )
+    service._hitl_requests["req-1"] = (42, (), "approval")
+
+    await service._handle_hitl_callback(42, 7, "hitl.req-1.allow")
+
+    assert target.calls == [("req-1", "allowed-once")]
+    assert any("Allowed once" in text for _, text in api.messages)
+    await service.shutdown()
+
+
 async def test_reasoning_selector_uses_declared_model_tiers(tmp_path: Path) -> None:
     api = FakeTelegramApi()
     service = TelegramService(
