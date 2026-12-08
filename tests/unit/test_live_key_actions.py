@@ -16,10 +16,10 @@ def _start(
     )
 
 
-def test_live_progress_lists_each_concrete_key_action() -> None:
+def test_key_action_card_summarizes_intent_not_commands() -> None:
     renderer = ProgressRenderer(language="zh-CN")
     renderer.accept(
-        _start("1", "bash", {"command": "pytest tests/unit"}),
+        _start("1", "bash", {"command": "pytest tests/unit -q"}),
         elapsed_seconds=3,
     )
     renderer.accept(
@@ -27,19 +27,34 @@ def test_live_progress_lists_each_concrete_key_action() -> None:
         elapsed_seconds=4,
     )
 
-    text = renderer.render(final=False, elapsed_seconds=6)
+    text = renderer.render_key_actions(final=False, elapsed_seconds=6)
 
     assert text is not None
     assert "🧭 关键操作" in text
-    assert "pytest tests/unit" in text
-    assert "app.py" in text
+    assert "运行测试" in text
+    assert "写入文件 app.py" in text
+    assert "pytest tests/unit" not in text
     assert "🔄" in text
+
+
+def test_key_action_card_is_separate_from_the_progress_card() -> None:
+    renderer = ProgressRenderer(language="zh-CN")
+    renderer.accept(_start("1", "read", {"path": "/tmp/a.py"}), elapsed_seconds=1)
+
+    progress = renderer.render(final=False, elapsed_seconds=2)
+    actions = renderer.render_key_actions(final=False, elapsed_seconds=2)
+
+    assert progress is not None
+    assert "关键操作" not in progress
+    assert actions is not None
+    assert "🧭 关键操作" in actions
+    assert "查看文件 a.py" in actions
 
 
 def test_key_actions_switch_to_done_and_failed_icons() -> None:
     renderer = ProgressRenderer(language="zh-CN")
     renderer.accept(_start("ok", "bash", {"command": "ls"}), elapsed_seconds=0)
-    renderer.accept(_start("bad", "bash", {"command": "false"}), elapsed_seconds=1)
+    renderer.accept(_start("bad", "bash", {"command": "pytest"}), elapsed_seconds=1)
     renderer.accept(
         ToolResultEvent(session_id="s", call_id="ok", name="bash"),
         elapsed_seconds=2,
@@ -49,10 +64,11 @@ def test_key_actions_switch_to_done_and_failed_icons() -> None:
         elapsed_seconds=3,
     )
 
-    text = renderer.render(final=False, elapsed_seconds=4)
+    text = renderer.render_key_actions(final=False, elapsed_seconds=4)
 
-    assert "✅" in text and "ls" in text
-    assert "❌" in text and "false" in text
+    assert text is not None
+    assert "✅ 查看目录" in text
+    assert "❌ 运行测试" in text
 
 
 def test_key_action_trail_is_bounded_to_the_latest_six() -> None:
@@ -63,14 +79,13 @@ def test_key_action_trail_is_bounded_to_the_latest_six() -> None:
             elapsed_seconds=index,
         )
 
-    text = renderer.render(final=False, elapsed_seconds=10)
+    text = renderer.render_key_actions(final=False, elapsed_seconds=10)
 
-    assert "step-3" not in text
-    assert "step-4" in text
-    assert "step-9" in text
+    assert text is not None
+    assert text.count("执行命令") == 6
 
 
-def test_finished_card_does_not_leave_a_running_marker() -> None:
+def test_finished_key_action_card_does_not_leave_a_running_marker() -> None:
     renderer = ProgressRenderer(language="zh-CN")
     renderer.accept(_start("1", "bash", {"command": "sleep"}), elapsed_seconds=0)
     renderer.accept(
@@ -78,8 +93,8 @@ def test_finished_card_does_not_leave_a_running_marker() -> None:
         elapsed_seconds=5,
     )
 
-    text = renderer.render(final=True, elapsed_seconds=5)
+    text = renderer.render_key_actions(final=True, elapsed_seconds=5)
 
     assert text is not None
     assert "🔄" not in text
-    assert "✅" in text and "sleep" in text
+    assert "✅" in text

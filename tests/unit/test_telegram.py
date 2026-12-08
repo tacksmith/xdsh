@@ -1496,7 +1496,11 @@ async def test_long_task_collapses_repeated_tools_and_surfaces_streamed_output(
     assert "🧰 工具: 💻 終端 \N{MULTIPLICATION SIGN}2 · 📖 讀取" in progress[0]
     assert "正在分析專案" in progress[0]
     assert "測試已完成, 正在整理結果" in progress[0]
-    assert len(api.edits) == 1
+    progress_edits = [
+        entry for entry in api.edits
+        if entry[2].startswith(("📌", "⏳"))
+    ]
+    assert len(progress_edits) == 1
     assert api.rich_messages[-1] == (42, "最終答案")
 
 
@@ -1821,7 +1825,7 @@ async def test_progress_429_coalesces_events_and_respects_retry_after(tmp_path: 
             self, chat_id: int, text: str, *,
             reply_markup: InlineKeyboardMarkup | None = None,
         ) -> int:
-            self.attempts.append(clock.now)
+            self.attempts.append((clock.now, text))
             if len(self.attempts) == 1:
                 self.rejected.set()
                 raise TelegramApiError("limited", status_code=429, retry_after_seconds=30.0)
@@ -1843,7 +1847,7 @@ async def test_progress_429_coalesces_events_and_respects_retry_after(tmp_path: 
             clock.now = 39.0
             for i in range(200):
                 yield TextEvent(session_id=session_id, text=f"chunk {i}\n")
-            assert api.attempts == [10.0]
+            assert [stamp for stamp, _ in api.attempts] == [10.0]
             clock.now = 41.0
             yield TextEvent(session_id=session_id, text="latest")
             await asyncio.wait_for(api.recovered.wait(), timeout=1.0)
@@ -1854,7 +1858,11 @@ async def test_progress_429_coalesces_events_and_respects_retry_after(tmp_path: 
     try:
         await service.handle_update(_update("progress rate limit task"))
         await service.wait_idle()
-        assert api.attempts == [10.0, 41.0]
+        progress_attempts = [
+            stamp for stamp, text in api.attempts
+            if text.startswith(("📌", "⏳"))
+        ]
+        assert progress_attempts == [10.0, 41.0]
         assert api.rich_messages[-1] == (42, "DONE")
     finally:
         await service.shutdown()
@@ -7253,8 +7261,11 @@ async def test_process_rotation_service_uses_new_card_and_keeps_final_path(tmp_p
     await service._refresh_progress(42, progress, force=True)
     assert api.deleted == [old]
     assert progress.message_id != old
-    assert "Confirmed a key finding" in api.messages[-2][1]
-    assert api.edits[-1][1] == progress.message_id
+    assert any("Confirmed a key finding" in text for _, text in api.messages)
+    assert any(
+        entry[1] == progress.message_id
+        for entry in api.edits
+    )
     before = len(api.messages)
     progress.process_updates.enqueue("Do not send after final")
     progress.live.accept(FinishEvent(session_id="s", reason="completed"))

@@ -414,6 +414,8 @@ class _TurnProgress:
     live: ProgressRenderer = field(default_factory=ProgressRenderer)
     message_id: int | None = None
     message_attempted: bool = False
+    actions_message_id: int | None = None
+    actions_last_message: str = ""
     last_message: str = ""
     last_update_at: float = 0.0
     first_event_ms: int | None = None
@@ -3307,9 +3309,14 @@ class TelegramService:
             return
         if final and progress.message_id is None and not progress.live.has_non_text_activity:
             return
+        elapsed_seconds = int(now - progress.started_at)
         rendered = progress.live.render(
             final=final,
-            elapsed_seconds=int(now - progress.started_at),
+            elapsed_seconds=elapsed_seconds,
+        )
+        actions_rendered = progress.live.render_key_actions(
+            final=final,
+            elapsed_seconds=elapsed_seconds,
         )
         if rendered is None:
             elapsed = format_elapsed(
@@ -3361,6 +3368,10 @@ class TelegramService:
                     progress.message_id is None and process.card_send_uncertain
                 ):
                     return
+        if progress.message_id is not None and actions_rendered:
+            await self._publish_key_actions(
+                chat_id, progress, actions_rendered,
+            )
         if rendered == progress.last_message:
             return
         progress.progress_requests += 1
@@ -3408,6 +3419,8 @@ class TelegramService:
                 error.retry_after_seconds,
             )
             return
+        if actions_rendered:
+            await self._publish_key_actions(chat_id, progress, actions_rendered)
         progress.last_message = rendered
         # Measure spacing after the request completes. Counting from request
         # start disables throttling whenever RTT exceeds the configured interval.
@@ -3416,6 +3429,39 @@ class TelegramService:
             self._progress_next_edit_at = progress.last_update_at + max(
                 self.config.progress_update_seconds, self._progress_adaptive_seconds,
             )
+
+    async def _publish_key_actions(
+        self,
+        chat_id: int,
+        progress: _TurnProgress,
+        text: str,
+    ) -> None:
+        """Maintain the independent key-operation card below the progress card."""
+
+        if not text or text == progress.actions_last_message:
+            return
+        rendered = safe_outbound_text(text, max_chars=8_000)
+        try:
+            if progress.actions_message_id is None:
+                send = (
+                    self._api.send_silent_message
+                    if isinstance(self._api, ProgressMessageApi)
+                    else self._api.send_message
+                )
+                progress.actions_message_id = await send(chat_id, rendered)
+            else:
+                await self._api.edit_message(
+                    chat_id,
+                    progress.actions_message_id,
+                    rendered,
+                )
+        except TelegramApiError as error:
+            LOGGER.warning(
+                "Telegram key-action card update failed; status=%s",
+                error.status_code,
+            )
+            return
+        progress.actions_last_message = text
 
     async def _activity_loop(self, chat_id: int, progress: _TurnProgress) -> None:
         """Publish coalesced current state without backpressuring the runner."""
