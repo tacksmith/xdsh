@@ -48,5 +48,7 @@ ENV PYTHONPATH=/opt/xdsh/venv-0.2/lib/python3.11/site-packages \
     XDSH_DSH_HOME=/state/dsh-home-0.2 \
     DSH_HOME=/state/dsh-home-0.2 \
     XDSH_DSH_RUNTIME_COMMAND="/opt/node-24/bin/node /opt/dsh-0.2/node_modules/@deepseek-ai/dsh/lib/bin.js --profile sdk" \
-    XDSH_DSH_PLUGIN_COMMAND=/opt/dsh-0.2/node_modules/.bin/dsh
+    XDSH_DSH_PLUGIN_COMMAND=/opt/dsh-0.2/node_modules/.bin/dsh \
+    XDSH_PROVIDER_STREAM_IDLE_SECONDS=300 \
+    XDSH_DSH_STREAM_IDLE_TIMEOUT_SECONDS=330
 USER 1000:1000
