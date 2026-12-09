@@ -115,7 +115,7 @@ class DshRunnerConfig:
     # Per-event silence, NOT total task time. Official RC2 can recover a failed
     # model step before its tools execute; the outer guard bounds attempts.
     # Dedicated local-model endurance launchers can use a longer idle window.
-    stream_idle_timeout_seconds: float = 120.0
+    stream_idle_timeout_seconds: float = 330.0
     cold_start_timeout_seconds: float = 90.0
     cold_start_retries: int = 1
     shutdown_timeout_seconds: float = 1.0

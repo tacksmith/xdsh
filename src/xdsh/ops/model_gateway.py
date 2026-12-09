@@ -124,10 +124,10 @@ def _provider_retry_after(error: BaseException) -> float | None:
 
 
 class LiteLlmMessagesBackend:
-    stream_idle_seconds: float = 120.0
+    stream_idle_seconds: float = 300.0
 
     def __init__(self) -> None:
-        self.stream_idle_seconds = float(os.environ.get("XDSH_PROVIDER_STREAM_IDLE_SECONDS", "120"))
+        self.stream_idle_seconds = float(os.environ.get("XDSH_PROVIDER_STREAM_IDLE_SECONDS", "300"))
         if (not math.isfinite(self.stream_idle_seconds)
                 or not 30 <= self.stream_idle_seconds <= 3600):
             raise ValueError("XDSH_PROVIDER_STREAM_IDLE_SECONDS must be finite and within 30..3600")

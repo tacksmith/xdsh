@@ -69,7 +69,8 @@ def test_setup_is_idempotent_and_never_overwrites_templates(tmp_path: Path) -> N
     )
     public_env = (root / "config/telegram.env.example").read_text(encoding="utf-8")
     assert "XDSH_AUTO_COMPACT_THRESHOLD_TOKENS=64000" in public_env
-    assert "XDSH_DSH_STREAM_IDLE_TIMEOUT_SECONDS=120" in public_env
+    assert "XDSH_DSH_STREAM_IDLE_TIMEOUT_SECONDS=330" in public_env
+    assert "XDSH_PROVIDER_STREAM_IDLE_SECONDS=300" in public_env
     with_env_root = root / "with-env"
     with_env = initialize_xdsh(with_env_root, mode="cli", write_env=True)
     assert "config/cli.env" in with_env.created

@@ -87,7 +87,9 @@ XDSH_AUTO_COMPACT_THRESHOLD_TOKENS=64000
 XDSH_AUTO_COMPACT_RETAIN_RATIO=0.08
 XDSH_AUTO_COMPACT_TARGET_RATIO=0.20
 # A live stream may be slow, but one DSH TIMEOUT is terminal and is not replayed.
-XDSH_DSH_STREAM_IDLE_TIMEOUT_SECONDS=120
+XDSH_DSH_STREAM_IDLE_TIMEOUT_SECONDS=330
+# Provider SSE idle guard; keep it below the DSH guard above.
+XDSH_PROVIDER_STREAM_IDLE_SECONDS=300
 # Optional hybrid semantic memory. All four required values must be supplied
 # together; the endpoint is HTTP loopback only and input is redacted/bounded.
 # XDSH_EMBEDDING_ENDPOINT=http://127.0.0.1:8081/v1/embeddings

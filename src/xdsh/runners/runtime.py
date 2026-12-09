@@ -282,7 +282,7 @@ def render_profile_settings(
     reasoning_effort: ReasoningEffort,
     max_parallel_tool_calls: int,
     rate_limit_policy: RateLimitPolicy | None = None,
-    stream_idle_timeout_seconds: float = 120.0,
+    stream_idle_timeout_seconds: float = 330.0,
 ) -> str:
     """Render an alpha profile settings document without embedding secrets.
 
@@ -369,7 +369,7 @@ def render_profile_patch(
     reasoning_effort: ReasoningEffort,
     max_parallel_tool_calls: int,
     rate_limit_policy: RateLimitPolicy | None = None,
-    stream_idle_timeout_seconds: float = 120.0,
+    stream_idle_timeout_seconds: float = 330.0,
 ) -> str:
     """Render a static, bounded overlay for the official DSH sdk profile.
 
@@ -444,7 +444,7 @@ def materialize_profile_files(
     threshold_ratio: float,
     retain_ratio: float,
     rate_limit_policy: RateLimitPolicy | None = None,
-    stream_idle_timeout_seconds: float = 120.0,
+    stream_idle_timeout_seconds: float = 330.0,
 ) -> ProfileFiles:
     """Atomically write the generated settings and patch below ``dsh_home``.
 

@@ -340,7 +340,7 @@ def test_rc2_cordis_declares_bounded_provider_retry_policy() -> None:
     assert "maxRetries: !!js Number(process.env.XDSH_RATE_LIMIT_MAX_RETRIES" in cordis
     assert "retryableCodes: [RATE_LIMIT, TIMEOUT, TRANSPORT, SERVER, EMPTY_RESPONSE]" in cordis
     assert "retryableCodes: [RATE_LIMIT, SERVER, TIMEOUT" not in cordis
-    assert "?? '120000'" in cordis
+    assert "?? '330000'" in cordis
     assert "initialDelayMs: !!js" in cordis
     assert (
         "maxParallelToolCalls: !!js Number(process.env.XDSH_MAX_PARALLEL_TOOL_CALLS"
@@ -450,7 +450,7 @@ def test_official_factory_passes_the_native_profile_configuration(
     environment = captured["env"]
     assert isinstance(environment, dict)
     assert environment["XDSH_RATE_LIMIT_MAX_RETRIES"] == "5"
-    assert environment["XDSH_LLM_STREAM_IDLE_TIMEOUT_MS"] == "120000"
+    assert environment["XDSH_LLM_STREAM_IDLE_TIMEOUT_MS"] == "330000"
     assert environment["XDSH_RATE_LIMIT_BASE_BACKOFF_SECONDS"] == "5.0"
     assert environment["XDSH_RATE_LIMIT_MAX_BACKOFF_SECONDS"] == "120.0"
     assert environment["XDSH_MAX_PARALLEL_TOOL_CALLS"] == "4"

@@ -60,7 +60,7 @@ class TelegramConfig:
     task_timeout_seconds: float | None = None
     dsh_cold_start_timeout_seconds: float = 90.0
     dsh_cold_start_retries: int = 1
-    dsh_stream_idle_timeout_seconds: float = 120.0
+    dsh_stream_idle_timeout_seconds: float = 330.0
     max_answer_chars: int = 200_000
     max_thinking_chars: int = 20_000
     max_attachment_bytes: int = 10_000_000
@@ -384,7 +384,7 @@ class TelegramConfig:
                 1,
             ),
             dsh_stream_idle_timeout_seconds=_parse_float(
-                env.get("XDSH_DSH_STREAM_IDLE_TIMEOUT_SECONDS", "120"),
+                env.get("XDSH_DSH_STREAM_IDLE_TIMEOUT_SECONDS", "330"),
                 "XDSH_DSH_STREAM_IDLE_TIMEOUT_SECONDS",
             ),
             max_answer_chars=_parse_int(env, "XDSH_TELEGRAM_MAX_ANSWER_CHARS", 200_000),

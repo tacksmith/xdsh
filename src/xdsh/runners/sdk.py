@@ -258,7 +258,7 @@ class HarnessLaunch:
     runtime_command: tuple[str, ...]
     request_timeout_seconds: float | None
     shutdown_timeout_seconds: float
-    stream_idle_timeout_seconds: float = 120.0
+    stream_idle_timeout_seconds: float = 330.0
     max_parallel_tool_calls: int = DEFAULT_MAX_PARALLEL_TOOL_CALLS
     rate_limit_policy: RateLimitPolicy = field(default_factory=RateLimitPolicy)
     auto_compaction_enabled: bool = True

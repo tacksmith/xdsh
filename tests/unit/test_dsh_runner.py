@@ -494,7 +494,7 @@ def test_default_cold_start_window_tolerates_slow_healthy_rc2_startup(
     assert config.cold_start_timeout_seconds == 90.0
     assert config.cold_start_retries == 1
     assert config.max_parallel_tool_calls == 4
-    assert config.stream_idle_timeout_seconds == 120.0
+    assert config.stream_idle_timeout_seconds == 330.0
     assert config.auto_compaction_threshold_ratio == 0.50
     assert config.auto_compaction_retain_ratio == 0.08
     assert config.auto_compaction_threshold_tokens == 64_000

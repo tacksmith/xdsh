@@ -13,7 +13,7 @@
         apiKeyEnv: XDSH_LITELLM_API_KEY
         api: anthropic-messages
         baseURL: !!js process.env.XDSH_LITELLM_BASE_URL
-        streamIdleTimeoutMs: !!js Number(process.env.XDSH_LLM_STREAM_IDLE_TIMEOUT_MS ?? '120000')
+        streamIdleTimeoutMs: !!js Number(process.env.XDSH_LLM_STREAM_IDLE_TIMEOUT_MS ?? '330000')
         # The official dsh-llm-retry plugin is part of the agent spine. Keep
         # provider retries bounded and let XDSH's outer gate stop a storm
         # without replaying a side-effecting task.
