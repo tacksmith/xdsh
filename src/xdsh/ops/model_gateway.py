@@ -85,6 +85,22 @@ class _IncompleteStream(ProviderRequestError):
         super().__init__(502)
 
 
+def _retry_without_disabled_thinking(
+    route: ProviderConnection,
+    arguments: Mapping[str, object],
+    error: BaseException,
+) -> bool:
+    """Whether a rejected disabled-thinking request can be retried safely."""
+
+    if route.engine != "anthropic":
+        return False
+    thinking = arguments.get("thinking")
+    if not isinstance(thinking, dict) or thinking.get("type") != "disabled":
+        return False
+    message = str(error).casefold()
+    return "thinking cannot be disabled" in message
+
+
 def _provider_status(error: BaseException) -> int:
     # asyncio and concurrent.futures use distinct timeout classes on Python 3.10.
     if isinstance(
@@ -203,14 +219,6 @@ class LiteLlmMessagesBackend:
                 # An unknown model ID is not evidence that the upstream rejects
                 # this user-selected field. Preserve it; do not drop or retry it.
                 arguments["allowed_openai_params"] = ["reasoning_effort"]
-        # Anthropic Messages upstreams decide whether a model can run with
-        # thinking disabled. Some models (for example free/subscription
-        # models that always think) reject the explicit disabled flag; an
-        # omitted field lets the provider apply its native default instead.
-        if route.engine == "anthropic" and isinstance(arguments.get("thinking"), dict):
-            thinking = cast(dict[str, object], arguments["thinking"])
-            if thinking.get("type") == "disabled":
-                arguments.pop("thinking")
         route_headers = dict(route.headers)
         client = httpx.AsyncClient(
             follow_redirects=False,
@@ -257,7 +265,17 @@ class LiteLlmMessagesBackend:
             handler.client = client
             arguments["client"] = handler
         try:
-            response = await self._sdk.anthropic.messages.acreate(**arguments)
+            try:
+                response = await self._sdk.anthropic.messages.acreate(**arguments)
+            except Exception as error:
+                if not _retry_without_disabled_thinking(route, arguments, error):
+                    raise
+                # Some "always thinking" models reject the explicit disabled
+                # flag. Retry once without the field so the provider applies
+                # its native default; models that accept "off" keep their
+                # original request untouched.
+                arguments.pop("thinking", None)
+                response = await self._sdk.anthropic.messages.acreate(**arguments)
             if not payload.get("stream"):
                 await client.aclose()
             # AsyncHTTPHandler.__del__ schedules client.close(). Retain the

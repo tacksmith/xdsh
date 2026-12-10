@@ -72,14 +72,18 @@ async def test_custom_openai_reasoning_stays_on_chat_completions(
 
 
 @pytest.mark.asyncio
-async def test_anthropic_route_omits_disabled_thinking(
+async def test_anthropic_route_retries_without_unsupported_disabled_thinking(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sdk = pytest.importorskip("litellm")
-    captured: dict[str, Any] = {}
+    calls: list[dict[str, Any]] = []
 
     async def fake(**kwargs: Any) -> Any:
-        captured.update(kwargs)
+        calls.append(dict(kwargs))
+        if len(calls) == 1:
+            raise Exception(
+                '{"error":{"message":"Thinking cannot be disabled for this model"}}'
+            )
         return {"id": "probe"}
 
     monkeypatch.setattr(sdk.anthropic.messages, "acreate", fake)
@@ -106,4 +110,44 @@ async def test_anthropic_route_omits_disabled_thinking(
     await cast(Any, client).aclose()
 
     assert response == {"id": "probe"}
-    assert "thinking" not in captured
+    assert len(calls) == 2
+    assert calls[0]["thinking"] == {"type": "disabled"}
+    assert "thinking" not in calls[1]
+
+
+@pytest.mark.asyncio
+async def test_anthropic_route_keeps_accepted_disabled_thinking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sdk = pytest.importorskip("litellm")
+    captured: dict[str, Any] = {}
+
+    async def fake(**kwargs: Any) -> Any:
+        captured.update(kwargs)
+        return {"id": "probe"}
+
+    monkeypatch.setattr(sdk.anthropic.messages, "acreate", fake)
+    backend = object.__new__(LiteLlmMessagesBackend)
+    backend._sdk = sdk
+    backend.stream_idle_seconds = 120.0
+    route = ProviderConnection(
+        "paid-model",
+        "test",
+        "anthropic",
+        "https://example.com",
+        "TEST_KEY",
+    )
+
+    response, client, _ = await backend._create(
+        route,
+        {
+            "max_tokens": 64,
+            "messages": [{"role": "user", "content": "Reply OK"}],
+            "thinking": {"type": "disabled"},
+        },
+        "synthetic-test-key",
+    )
+    await cast(Any, client).aclose()
+
+    assert response == {"id": "probe"}
+    assert captured["thinking"] == {"type": "disabled"}
