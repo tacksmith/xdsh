@@ -7737,3 +7737,69 @@ async def test_empty_completed_answer_is_automatically_continued(
     assert any("final answer" in text for text in delivered)
     assert not any("未返回可顯示" in text for text in delivered)
     await service.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_incomplete_todo_plan_is_automatically_continued(
+    tmp_path: Path,
+) -> None:
+    class IncompletePlanRunner(FakeRunner):
+        def run(
+            self,
+            task: str,
+            *,
+            session_id: str,
+            cwd: Path,
+            **kwargs: object,
+        ) -> AsyncIterator[RunnerEventT]:
+            self.calls.append((task, session_id, cwd))
+
+            async def events() -> AsyncIterator[RunnerEventT]:
+                if len(self.calls) == 1:
+                    yield TodoEvent(
+                        session_id=session_id,
+                        items=(
+                            TodoItem(content="implement", status="pending"),
+                            TodoItem(content="test", status="pending"),
+                        ),
+                    )
+                    yield TextEvent(
+                        session_id=session_id,
+                        text="I will implement it next.",
+                    )
+                    yield FinishEvent(
+                        session_id=session_id,
+                        reason="completed",
+                    )
+                else:
+                    yield TodoEvent(
+                        session_id=session_id,
+                        items=(
+                            TodoItem(content="implement", status="completed"),
+                            TodoItem(content="test", status="completed"),
+                        ),
+                    )
+                    yield TextEvent(
+                        session_id=session_id,
+                        text="implemented and tested",
+                    )
+                    yield FinishEvent(
+                        session_id=session_id,
+                        reason="completed",
+                        final_text="implemented and tested",
+                    )
+
+            return events()
+
+    api = FakeTelegramApi()
+    runner = IncompletePlanRunner()
+    service = TelegramService(_config(tmp_path), api=api, runner=runner)
+
+    await service.handle_update(_update("do the plan"))
+    await service.wait_idle()
+
+    assert len(runner.calls) == 2
+    assert "計畫尚未完成" in runner.calls[1][0] or "计划尚未完成" in runner.calls[1][0]
+    delivered = [text for _, text in [*api.messages, *api.rich_messages]]
+    assert any("implemented and tested" in text for text in delivered)
+    await service.shutdown()

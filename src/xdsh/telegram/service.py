@@ -2337,24 +2337,37 @@ class TelegramService:
         safe_original_text = redact_sensitive_text(original_text)
         try:
             await self._consume_events(chat_id, runner_text, progress, renderer)
-            # Some models finish a successful turn with reasoning only. The
-            # user should not have to type "continue" repeatedly to get the
-            # actual answer, so ask for the final response automatically.
-            if self._needs_empty_answer_followup(renderer, progress):
-                for attempt in range(2):
+            # Some models finish a successful turn with reasoning only, or
+            # stop after narrating the next step while the todo plan is still
+            # incomplete. The user should not have to type "continue"
+            # repeatedly, so ask the model to finish the remaining work.
+            if self._needs_followup(renderer, progress):
+                previous_completed = self._completed_todos(progress)
+                stalled = 0
+                limit = 4 if self._has_incomplete_todos(progress) else 2
+                for attempt in range(limit):
                     LOGGER.info(
-                        "Empty completed answer; automatic continuation attempt=%s",
+                        "Completed turn needs continuation attempt=%s completed=%s",
                         attempt + 1,
+                        previous_completed,
                     )
                     renderer.finish = None
                     await self._consume_events(
                         chat_id,
-                        self._empty_answer_followup(progress.language),
+                        self._followup_prompt(progress, progress.language),
                         progress,
                         renderer,
                     )
-                    if not self._needs_empty_answer_followup(renderer, progress):
+                    if not self._needs_followup(renderer, progress):
                         break
+                    completed = self._completed_todos(progress)
+                    if completed <= previous_completed:
+                        stalled += 1
+                        if stalled >= 2:
+                            break
+                    else:
+                        stalled = 0
+                    previous_completed = completed
             if progress.cancel_requested and not _turn_succeeded(renderer):
                 # Some runtimes close an acknowledged cancellation as a clean
                 # EOF (or emit only an error event) without a FinishEvent.
@@ -2522,18 +2535,52 @@ class TelegramService:
         self._schedule_background_review(chat_id, safe_original_text, renderer, progress)
 
     @staticmethod
-    def _needs_empty_answer_followup(
-        renderer: TurnRenderer, progress: _TurnProgress,
-    ) -> bool:
-        return (
-            _turn_succeeded(renderer)
-            and not "".join(renderer.text_parts).strip()
-            and not progress.cancel_requested
+    def _has_incomplete_todos(progress: _TurnProgress) -> bool:
+        items = progress.live.todo_items
+        return bool(items) and any(
+            item.status.casefold() not in {"completed", "done"}
+            for item in items
         )
 
     @staticmethod
-    def _empty_answer_followup(language: str) -> str:
+    def _completed_todos(progress: _TurnProgress) -> int:
+        return sum(
+            item.status.casefold() in {"completed", "done"}
+            for item in progress.live.todo_items
+        )
+
+    @classmethod
+    def _needs_followup(
+        cls, renderer: TurnRenderer, progress: _TurnProgress,
+    ) -> bool:
+        return (
+            _turn_succeeded(renderer)
+            and not progress.cancel_requested
+            and (
+                not "".join(renderer.text_parts).strip()
+                or cls._has_incomplete_todos(progress)
+            )
+        )
+
+    @classmethod
+    def _followup_prompt(cls, progress: _TurnProgress, language: str) -> str:
         value = language.casefold()
+        if cls._has_incomplete_todos(progress):
+            if value.startswith("zh-tw") or value.startswith("zh-hant"):
+                return (
+                    "計畫尚未完成。請繼續執行所有未完成的待辦事項, 不要只描述下一步; "
+                    "每完成一項就更新待辦, 直到全部完成。"
+                )
+            if value.startswith("zh"):
+                return (
+                    "计划尚未完成。请继续执行所有未完成的待办事项, 不要只描述下一步; "
+                    "每完成一项就更新待办, 直到全部完成。"
+                )
+            return (
+                "The plan is not complete. Continue executing every unfinished "
+                "todo item; do not just describe the next step. Update the "
+                "todo list after each item and finish the entire plan."
+            )
         if value.startswith("zh-tw") or value.startswith("zh-hant"):
             return (
                 "請直接給出目前任務的最終答覆, 不要只輸出思考內容。"
