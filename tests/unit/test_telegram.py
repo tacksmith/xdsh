@@ -7685,3 +7685,55 @@ def test_opt_in_thinking_is_separate_bounded_and_credential_redacted() -> None:
     assert "API_KEY=***" in "".join(chunks)
     assert "super-secret-value" not in "".join(chunks)
     assert "Thinking 已在 40 字元處截斷" in "".join(chunks)
+
+
+@pytest.mark.asyncio
+async def test_empty_completed_answer_is_automatically_continued(
+    tmp_path: Path,
+) -> None:
+    class EmptyThenAnswerRunner(FakeRunner):
+        def run(
+            self,
+            task: str,
+            *,
+            session_id: str,
+            cwd: Path,
+            **kwargs: object,
+        ) -> AsyncIterator[RunnerEventT]:
+            self.calls.append((task, session_id, cwd))
+
+            async def events() -> AsyncIterator[RunnerEventT]:
+                if len(self.calls) == 1:
+                    yield ReasoningEvent(
+                        session_id=session_id,
+                        text="thinking only",
+                    )
+                    yield FinishEvent(
+                        session_id=session_id,
+                        reason="completed",
+                    )
+                else:
+                    yield TextEvent(
+                        session_id=session_id,
+                        text="final answer",
+                    )
+                    yield FinishEvent(
+                        session_id=session_id,
+                        reason="completed",
+                        final_text="final answer",
+                    )
+
+            return events()
+
+    api = FakeTelegramApi()
+    runner = EmptyThenAnswerRunner()
+    service = TelegramService(_config(tmp_path), api=api, runner=runner)
+
+    await service.handle_update(_update("do task"))
+    await service.wait_idle()
+
+    assert len(runner.calls) == 2
+    delivered = [text for _, text in [*api.messages, *api.rich_messages]]
+    assert any("final answer" in text for text in delivered)
+    assert not any("未返回可顯示" in text for text in delivered)
+    await service.shutdown()

@@ -2337,6 +2337,24 @@ class TelegramService:
         safe_original_text = redact_sensitive_text(original_text)
         try:
             await self._consume_events(chat_id, runner_text, progress, renderer)
+            # Some models finish a successful turn with reasoning only. The
+            # user should not have to type "continue" repeatedly to get the
+            # actual answer, so ask for the final response automatically.
+            if self._needs_empty_answer_followup(renderer, progress):
+                for attempt in range(2):
+                    LOGGER.info(
+                        "Empty completed answer; automatic continuation attempt=%s",
+                        attempt + 1,
+                    )
+                    renderer.finish = None
+                    await self._consume_events(
+                        chat_id,
+                        self._empty_answer_followup(progress.language),
+                        progress,
+                        renderer,
+                    )
+                    if not self._needs_empty_answer_followup(renderer, progress):
+                        break
             if progress.cancel_requested and not _turn_succeeded(renderer):
                 # Some runtimes close an acknowledged cancellation as a clean
                 # EOF (or emit only an error event) without a FinishEvent.
@@ -2502,6 +2520,34 @@ class TelegramService:
             )
         await self._maybe_stage_explicit_learning(chat_id, safe_original_text, renderer)
         self._schedule_background_review(chat_id, safe_original_text, renderer, progress)
+
+    @staticmethod
+    def _needs_empty_answer_followup(
+        renderer: TurnRenderer, progress: _TurnProgress,
+    ) -> bool:
+        return (
+            _turn_succeeded(renderer)
+            and not "".join(renderer.text_parts).strip()
+            and not progress.cancel_requested
+        )
+
+    @staticmethod
+    def _empty_answer_followup(language: str) -> str:
+        value = language.casefold()
+        if value.startswith("zh-tw") or value.startswith("zh-hant"):
+            return (
+                "請直接給出目前任務的最終答覆, 不要只輸出思考內容。"
+                "若工具操作已完成, 請總結結果。"
+            )
+        if value.startswith("zh"):
+            return (
+                "请直接给出当前任务的最终答复, 不要只输出思考内容。"
+                "若工具操作已完成, 请总结结果。"
+            )
+        return (
+            "Please provide the final answer for the current task. "
+            "Do not return only reasoning; summarize the completed work."
+        )
 
     async def _shorten_completed_answer(
         self, request: str, progress: _TurnProgress, renderer: TurnRenderer,
