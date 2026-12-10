@@ -203,6 +203,14 @@ class LiteLlmMessagesBackend:
                 # An unknown model ID is not evidence that the upstream rejects
                 # this user-selected field. Preserve it; do not drop or retry it.
                 arguments["allowed_openai_params"] = ["reasoning_effort"]
+        # Anthropic Messages upstreams decide whether a model can run with
+        # thinking disabled. Some models (for example free/subscription
+        # models that always think) reject the explicit disabled flag; an
+        # omitted field lets the provider apply its native default instead.
+        if route.engine == "anthropic" and isinstance(arguments.get("thinking"), dict):
+            thinking = cast(dict[str, object], arguments["thinking"])
+            if thinking.get("type") == "disabled":
+                arguments.pop("thinking")
         route_headers = dict(route.headers)
         client = httpx.AsyncClient(
             follow_redirects=False,
