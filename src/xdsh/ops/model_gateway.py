@@ -101,6 +101,77 @@ def _retry_without_disabled_thinking(
     return "thinking cannot be disabled" in message
 
 
+def _tool_result_text(content: object) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(
+            block["text"]
+            for block in content
+            if isinstance(block, dict)
+            and block.get("type") == "text"
+            and isinstance(block.get("text"), str)
+        )
+    return ""
+
+
+def _flatten_tool_outputs(messages: object) -> object:
+    if not isinstance(messages, list):
+        return messages
+    flattened: list[object] = []
+    for message in messages:
+        if not isinstance(message, dict):
+            flattened.append(message)
+            continue
+        content = message.get("content")
+        extracted: list[tuple[str, str]] = []
+        if isinstance(content, list):
+            blocks: list[object] = []
+            for block in content:
+                if isinstance(block, dict) and block.get("type") == "tool_result":
+                    text = _tool_result_text(block.get("content"))
+                    if text:
+                        call_id = str(block.get("tool_use_id") or "unknown")
+                        extracted.append((call_id, text))
+                        block = {**block, "content": ""}
+                blocks.append(block)
+            message = {**message, "content": blocks}
+        flattened.append(message)
+        for call_id, text in extracted:
+            flattened.append({
+                "role": "user",
+                "content": [{
+                    "type": "text",
+                    "text": f"Tool output for {call_id}:\n{text}",
+                }],
+            })
+    return flattened
+
+
+def _retry_with_flattened_tool_outputs(
+    route: ProviderConnection,
+    arguments: Mapping[str, object],
+    error: BaseException,
+) -> bool:
+    if route.engine != "anthropic":
+        return False
+    messages = arguments.get("messages")
+    if not isinstance(messages, list):
+        return False
+    has_tool_output = any(
+        isinstance(block, dict)
+        and block.get("type") == "tool_result"
+        and bool(_tool_result_text(block.get("content")))
+        for message in messages
+        if isinstance(message, dict) and isinstance(message.get("content"), list)
+        for block in message["content"]
+    )
+    message = str(error).casefold()
+    if not has_tool_output:
+        return False
+    return "input/" in message and "/output" in message and "must be string" in message
+
+
 def _provider_status(error: BaseException) -> int:
     # asyncio and concurrent.futures use distinct timeout classes on Python 3.10.
     if isinstance(
@@ -265,17 +336,36 @@ class LiteLlmMessagesBackend:
             handler.client = client
             arguments["client"] = handler
         try:
-            try:
-                response = await self._sdk.anthropic.messages.acreate(**arguments)
-            except Exception as error:
-                if not _retry_without_disabled_thinking(route, arguments, error):
-                    raise
-                # Some "always thinking" models reject the explicit disabled
-                # flag. Retry once without the field so the provider applies
-                # its native default; models that accept "off" keep their
-                # original request untouched.
-                arguments.pop("thinking", None)
-                response = await self._sdk.anthropic.messages.acreate(**arguments)
+            response = None
+            for attempt in range(3):
+                try:
+                    response = await self._sdk.anthropic.messages.acreate(
+                        **arguments,
+                    )
+                    break
+                except Exception as error:
+                    changed = False
+                    if _retry_without_disabled_thinking(route, arguments, error):
+                        # Some "always thinking" models reject the explicit
+                        # disabled flag. Drop the field so the provider applies
+                        # its native default.
+                        arguments.pop("thinking", None)
+                        changed = True
+                    elif _retry_with_flattened_tool_outputs(
+                        route, arguments, error,
+                    ):
+                        # Responses-only upstreams can reject Anthropic
+                        # tool_result content blocks during translation. Keep
+                        # the tool call, empty its payload, and surface the
+                        # output as a user message the upstream accepts.
+                        arguments["messages"] = _flatten_tool_outputs(
+                            arguments.get("messages"),
+                        )
+                        changed = True
+                    if not changed or attempt >= 2:
+                        raise
+            if response is None:
+                raise ProviderError("Provider request could not be initialized")
             if not payload.get("stream"):
                 await client.aclose()
             # AsyncHTTPHandler.__del__ schedules client.close(). Retain the

@@ -151,3 +151,156 @@ async def test_anthropic_route_keeps_accepted_disabled_thinking(
 
     assert response == {"id": "probe"}
     assert captured["thinking"] == {"type": "disabled"}
+
+
+def _tool_history() -> list[dict[str, Any]]:
+    return [
+        {"role": "user", "content": "Do the task."},
+        {
+            "role": "assistant",
+            "content": [{
+                "type": "tool_use",
+                "id": "call_1",
+                "name": "skill",
+                "input": {"name": "xdsh-deep-research"},
+            }],
+        },
+        {
+            "role": "user",
+            "content": [{
+                "type": "tool_result",
+                "tool_use_id": "call_1",
+                "content": [{"type": "text", "text": "skill loaded"}],
+            }],
+        },
+    ]
+
+
+@pytest.mark.asyncio
+async def test_anthropic_route_flattens_rejected_tool_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sdk = pytest.importorskip("litellm")
+    calls: list[dict[str, Any]] = []
+
+    async def fake(**kwargs: Any) -> Any:
+        calls.append(dict(kwargs))
+        if len(calls) == 1:
+            raise Exception(
+                "Validation failed: input/2/output: must be string; "
+                "input/2/output: must be array"
+            )
+        return {"id": "probe"}
+
+    monkeypatch.setattr(sdk.anthropic.messages, "acreate", fake)
+    backend = object.__new__(LiteLlmMessagesBackend)
+    backend._sdk = sdk
+    backend.stream_idle_seconds = 120.0
+    route = ProviderConnection(
+        "subq-savant-1.4-free",
+        "test",
+        "anthropic",
+        "https://example.com",
+        "TEST_KEY",
+    )
+
+    response, client, _ = await backend._create(
+        route,
+        {"max_tokens": 128, "messages": _tool_history()},
+        "synthetic-test-key",
+    )
+    await cast(Any, client).aclose()
+
+    assert response == {"id": "probe"}
+    assert len(calls) == 2
+    messages = calls[1]["messages"]
+    assert messages[2]["content"][0]["content"] == ""
+    assert messages[3]["role"] == "user"
+    assert "Tool output for call_1" in messages[3]["content"][0]["text"]
+
+
+@pytest.mark.asyncio
+async def test_anthropic_route_keeps_accepted_tool_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sdk = pytest.importorskip("litellm")
+    captured: dict[str, Any] = {}
+
+    async def fake(**kwargs: Any) -> Any:
+        captured.update(kwargs)
+        return {"id": "probe"}
+
+    monkeypatch.setattr(sdk.anthropic.messages, "acreate", fake)
+    backend = object.__new__(LiteLlmMessagesBackend)
+    backend._sdk = sdk
+    backend.stream_idle_seconds = 120.0
+    route = ProviderConnection(
+        "paid-model",
+        "test",
+        "anthropic",
+        "https://example.com",
+        "TEST_KEY",
+    )
+
+    response, client, _ = await backend._create(
+        route,
+        {"max_tokens": 128, "messages": _tool_history()},
+        "synthetic-test-key",
+    )
+    await cast(Any, client).aclose()
+
+    assert response == {"id": "probe"}
+    messages = captured["messages"]
+    assert messages[2]["content"][0]["content"] == [
+        {"type": "text", "text": "skill loaded"}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_anthropic_route_combines_tool_and_thinking_retries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sdk = pytest.importorskip("litellm")
+    calls: list[dict[str, Any]] = []
+    errors = [
+        "Validation failed: input/6/output: must be string; "
+        "input/6/output: must be array",
+        "Upstream request failed: [unsupported_value] "
+        "Thinking cannot be disabled for this model.",
+    ]
+
+    async def fake(**kwargs: Any) -> Any:
+        calls.append(dict(kwargs))
+        if len(calls) <= len(errors):
+            raise Exception(errors[len(calls) - 1])
+        return {"id": "probe"}
+
+    monkeypatch.setattr(sdk.anthropic.messages, "acreate", fake)
+    backend = object.__new__(LiteLlmMessagesBackend)
+    backend._sdk = sdk
+    backend.stream_idle_seconds = 120.0
+    route = ProviderConnection(
+        "subq-savant-1.4-free",
+        "test",
+        "anthropic",
+        "https://example.com",
+        "TEST_KEY",
+    )
+
+    response, client, _ = await backend._create(
+        route,
+        {
+            "max_tokens": 128,
+            "messages": _tool_history(),
+            "thinking": {"type": "disabled"},
+        },
+        "synthetic-test-key",
+    )
+    await cast(Any, client).aclose()
+
+    assert response == {"id": "probe"}
+    assert len(calls) == 3
+    final = calls[2]
+    assert "thinking" not in final
+    assert final["messages"][2]["content"][0]["content"] == ""
+    assert final["messages"][3]["role"] == "user"
