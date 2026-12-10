@@ -7803,3 +7803,74 @@ async def test_incomplete_todo_plan_is_automatically_continued(
     delivered = [text for _, text in [*api.messages, *api.rich_messages]]
     assert any("implemented and tested" in text for text in delivered)
     await service.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_incomplete_plan_continues_when_tools_make_progress(
+    tmp_path: Path,
+) -> None:
+    class ToolProgressRunner(FakeRunner):
+        def run(
+            self,
+            task: str,
+            *,
+            session_id: str,
+            cwd: Path,
+            **kwargs: object,
+        ) -> AsyncIterator[RunnerEventT]:
+            self.calls.append((task, session_id, cwd))
+            call = len(self.calls)
+
+            async def events() -> AsyncIterator[RunnerEventT]:
+                if call < 3:
+                    yield TodoEvent(
+                        session_id=session_id,
+                        items=(
+                            TodoItem(content="implement", status="pending"),
+                            TodoItem(content="test", status="pending"),
+                        ),
+                    )
+                    yield ToolStartEvent(
+                        session_id=session_id,
+                        call_id=f"call-{call}",
+                        name="bash",
+                    )
+                    yield TextEvent(
+                        session_id=session_id,
+                        text=f"working {call}",
+                    )
+                    yield FinishEvent(
+                        session_id=session_id,
+                        reason="completed",
+                    )
+                else:
+                    yield TodoEvent(
+                        session_id=session_id,
+                        items=(
+                            TodoItem(content="implement", status="completed"),
+                            TodoItem(content="test", status="completed"),
+                        ),
+                    )
+                    yield TextEvent(
+                        session_id=session_id,
+                        text="finished",
+                    )
+                    yield FinishEvent(
+                        session_id=session_id,
+                        reason="completed",
+                        final_text="finished",
+                    )
+
+            return events()
+
+    api = FakeTelegramApi()
+    runner = ToolProgressRunner()
+    service = TelegramService(_config(tmp_path), api=api, runner=runner)
+
+    await service.handle_update(_update("do the plan"))
+    await service.wait_idle()
+
+    assert len(runner.calls) == 3
+    delivered = [text for _, text in [*api.messages, *api.rich_messages]]
+    assert any("finished" in text for text in delivered)
+    await service.shutdown()

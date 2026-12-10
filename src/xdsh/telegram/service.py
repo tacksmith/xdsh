@@ -2343,8 +2343,9 @@ class TelegramService:
             # repeatedly, so ask the model to finish the remaining work.
             if self._needs_followup(renderer, progress):
                 previous_completed = self._completed_todos(progress)
+                previous_tools = progress.tool_count
                 stalled = 0
-                limit = 4 if self._has_incomplete_todos(progress) else 2
+                limit = 6 if self._has_incomplete_todos(progress) else 2
                 for attempt in range(limit):
                     LOGGER.info(
                         "Completed turn needs continuation attempt=%s completed=%s",
@@ -2361,13 +2362,15 @@ class TelegramService:
                     if not self._needs_followup(renderer, progress):
                         break
                     completed = self._completed_todos(progress)
-                    if completed <= previous_completed:
+                    tools = progress.tool_count
+                    if completed <= previous_completed and tools <= previous_tools:
                         stalled += 1
                         if stalled >= 2:
                             break
                     else:
                         stalled = 0
                     previous_completed = completed
+                    previous_tools = tools
             if progress.cancel_requested and not _turn_succeeded(renderer):
                 # Some runtimes close an acknowledged cancellation as a clean
                 # EOF (or emit only an error event) without a FinishEvent.
