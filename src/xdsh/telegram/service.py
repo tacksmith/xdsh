@@ -2345,7 +2345,7 @@ class TelegramService:
                 previous_completed = self._completed_todos(progress)
                 previous_tools = progress.tool_count
                 stalled = 0
-                limit = 6 if self._has_incomplete_todos(progress) else 2
+                limit = 12 if self._has_incomplete_todos(progress) else 2
                 for attempt in range(limit):
                     LOGGER.info(
                         "Completed turn needs continuation attempt=%s completed=%s",
