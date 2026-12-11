@@ -14,11 +14,11 @@ from xdsh.core.providers import ProviderConnection, ProviderRegistry
 from xdsh.ops.model_gateway import ModelGatewayServer
 
 
-def _start_model_relay() -> None:
+def _start_model_relay(local_port: int, upstream_port: int) -> None:
     class Relay(socketserver.BaseRequestHandler):
         def handle(self) -> None:
             try:
-                with socket.create_connection(("172.30.108.1", 18090), timeout=15) as upstream:
+                with socket.create_connection(("172.30.108.1", upstream_port), timeout=15) as upstream:
                     self.request.settimeout(1800)
                     upstream.settimeout(1800)
                     peers = {self.request: upstream, upstream: self.request}
@@ -40,7 +40,7 @@ def _start_model_relay() -> None:
         request_queue_size = 32
 
     try:
-        server = Server(("127.0.0.1", 18090), Relay)
+        server = Server(("127.0.0.1", local_port), Relay)
     except OSError:
         return
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -69,7 +69,8 @@ def main() -> int:
     temp_root = Path("/state/tmp")
     temp_root.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.environ.setdefault("TMPDIR", str(temp_root))
-    _start_model_relay()
+    _start_model_relay(18090, 18090)
+    _start_model_relay(18091, 18091)
     registry = ProviderRegistry(Path("/state/config/providers"))
     opencode_route = ProviderConnection(
         model="deepseek-v4.1-flash",
@@ -97,6 +98,15 @@ def main() -> int:
     )
     if not any(item.model == local_route.model for item in registry.connections()):
         registry.add(local_route, approved=True, credential="local-model-no-auth")
+    qwen_route = ProviderConnection(
+        model="qwen4-35b-a3b-ud-iq4_xs",
+        provider="strata-qwen",
+        engine="openai",
+        base_url="http://127.0.0.1:18091/v1",
+        credential_env="STRATA_LOCAL_KEY",
+    )
+    if not any(item.model == qwen_route.model for item in registry.connections()):
+        registry.add(qwen_route, approved=True, credential="local-model-no-auth")
     token = secrets.token_urlsafe(32)
     server = ModelGatewayServer(registry, token=token, port=0)
     threading.Thread(target=server.serve_forever, daemon=True).start()

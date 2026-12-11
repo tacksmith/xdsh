@@ -1,0 +1,13 @@
+[Unit]
+Description=Strata Qwen relay for XDSH
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /home/william/.local/share/strata/qwen_relay.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
