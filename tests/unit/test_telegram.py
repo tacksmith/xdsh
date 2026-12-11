@@ -7802,6 +7802,9 @@ async def test_incomplete_todo_plan_is_automatically_continued(
     assert "計畫尚未完成" in runner.calls[1][0] or "计划尚未完成" in runner.calls[1][0]
     delivered = [text for _, text in [*api.messages, *api.rich_messages]]
     assert any("implemented and tested" in text for text in delivered)
+    assert not any(
+        "任務已結束" in text or "任务已结束" in text for text in delivered
+    )
     await service.shutdown()
 
 

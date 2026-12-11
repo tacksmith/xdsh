@@ -2353,6 +2353,7 @@ class TelegramService:
                         previous_completed,
                     )
                     renderer.finish = None
+                    self._mark_progress_continuing(progress)
                     await self._consume_events(
                         chat_id,
                         self._followup_prompt(progress, progress.language),
@@ -2536,6 +2537,17 @@ class TelegramService:
             )
         await self._maybe_stage_explicit_learning(chat_id, safe_original_text, renderer)
         self._schedule_background_review(chat_id, safe_original_text, renderer, progress)
+
+    @staticmethod
+    def _mark_progress_continuing(progress: _TurnProgress) -> None:
+        # A completed model turn is not a completed task when an automatic
+        # continuation follows. Keep the live card in the running state so a
+        # heartbeat cannot publish a misleading final summary between turns.
+        live = progress.live
+        live.finished = False
+        live.finished_successfully = False
+        live.finished_cancelled = False
+        live.phase = "分析結果"
 
     @staticmethod
     def _has_incomplete_todos(progress: _TurnProgress) -> bool:
