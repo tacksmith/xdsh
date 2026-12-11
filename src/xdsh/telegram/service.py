@@ -3348,7 +3348,9 @@ class TelegramService:
             # SDK callbacks can arrive as a buffered burst. Yield to the one
             # publisher/cancellation task, never to a network request per event.
             await asyncio.sleep(0)
-        self._request_progress_refresh(progress, final=True)
+        # Do not publish a final summary here: a completed turn may be
+        # followed by automatic continuation. _run_turn_wrapper publishes the
+        # single final summary after the whole task is actually finished.
         LOGGER.info(
             "Telegram runner events consumed; max_event_lag_ms=%s progress_requests=%s",
             progress.event_lag_max_ms,
