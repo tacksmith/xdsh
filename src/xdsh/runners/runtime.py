@@ -335,6 +335,15 @@ def render_profile_settings(
         f"        - id: {_yaml_quote(model)}",
         f"          contextWindow: {context_window}",
         f"          maxTokens: {model_max_tokens}",
+        *(
+            ['          input: ["text", "image"]']
+            if model in {
+                item.strip()
+                for item in os.environ.get("XDSH_VISION_MODELS", "").split(",")
+                if item.strip()
+            }
+            else []
+        ),
         "          reasoningEfforts:",
     ]
     for effort in REASONING_EFFORTS:
