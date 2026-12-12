@@ -662,6 +662,10 @@ class TelegramService:
                 name="telegram-job-scheduler",
             )
             self._job_scheduler_task = scheduler
+            keepalive = asyncio.create_task(
+                self._telegram_keepalive_loop(),
+                name="telegram-keepalive",
+            )
             try:
                 self._state.touch_heartbeat()
                 offset = self._state.load_offset()
@@ -704,9 +708,29 @@ class TelegramService:
                         )
             finally:
                 scheduler.cancel()
-                await asyncio.gather(scheduler, return_exceptions=True)
+                keepalive.cancel()
+                await asyncio.gather(scheduler, keepalive, return_exceptions=True)
                 if self._job_scheduler_task is scheduler:
                     self._job_scheduler_task = None
+
+    async def _telegram_keepalive_loop(self) -> None:
+        # A cold HTTPS proxy/TLS handshake to Telegram costs several seconds.
+        # Keep a pooled Telegram TLS connection warm so callback
+        # acknowledgements and inline-card edits do not pay a cold handshake.
+        while not self._stop_requested.is_set():
+            keepalive = getattr(self._api, "keepalive", None)
+            if callable(keepalive):
+                try:
+                    await keepalive()
+                except TelegramApiError as error:
+                    LOGGER.warning(
+                        "Telegram connection keepalive failed: %s",
+                        type(error).__name__,
+                    )
+            try:
+                await asyncio.wait_for(self._stop_requested.wait(), timeout=20.0)
+            except asyncio.TimeoutError:
+                continue
 
     async def _initialize_api(self) -> bool:
         backoff_seconds = 1.0

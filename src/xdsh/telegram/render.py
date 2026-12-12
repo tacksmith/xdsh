@@ -717,6 +717,46 @@ class ProgressRenderer:
                                        language=self.language),
                     since_plan=stale_plan,
                 ))
+                silent = max(0, elapsed_seconds - self.last_activity_at)
+                if silent >= 10:
+                    current_todo = next(
+                        (item for item in self.todo_items
+                         if item.status.casefold() in {"in_progress", "running", "active"}),
+                        None,
+                    ) or next(
+                        (item for item in self.todo_items
+                         if item.status.casefold() not in {"completed", "done"}),
+                        None,
+                    )
+                    following = next(
+                        (item for item in self.todo_items
+                         if item is not current_todo
+                         and item.status.casefold() not in {"completed", "done"}),
+                        None,
+                    )
+                    current_text = current_todo.content if current_todo else ""
+                    next_text = following.content if following else ""
+                    if len(current_text) > 36:
+                        current_text = current_text[:36] + "…"
+                    if len(next_text) > 36:
+                        next_text = next_text[:36] + "…"
+                    current_text = current_text or "等待模型或工具返回"
+                    next_text = next_text or "完成收尾"
+                    lines.append(_surface_text(
+                        self.language,
+                        zh_tw=(
+                            f"⏳ 仍在進行中 · 目前: {current_text}"
+                            f" · 下一步: {next_text}"
+                        ),
+                        zh_cn=(
+                            f"⏳ 仍在进行中 · 当前: {current_text}"
+                            f" · 下一步: {next_text}"
+                        ),
+                        en=(
+                            f"⏳ Still running · now: {current_text}"
+                            f" · next: {next_text}"
+                        ),
+                    ))
             completed = sum(item.status.casefold() in {"completed", "done"}
                             for item in self.todo_items)
             unfinished = completed < len(self.todo_items)

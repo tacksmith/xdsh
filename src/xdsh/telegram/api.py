@@ -208,6 +208,10 @@ class TelegramBotApi:
     async def get_me(self) -> None:
         await self._call("getMe", {}, network_timeout_seconds=15.0)
 
+    async def keepalive(self) -> None:
+        """Keep one or more pooled Telegram TLS connections warm."""
+        await self._call("getMe", {}, network_timeout_seconds=10.0)
+
     async def set_commands(
         self,
         commands: Sequence[TelegramBotCommand],
