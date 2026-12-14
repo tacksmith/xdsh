@@ -115,6 +115,95 @@ def _tool_result_text(content: object) -> str:
     return ""
 
 
+def _promote_tool_result_images(messages: object) -> object:
+    """Move tool-result images into a plain following user message.
+
+    Some Anthropic-compatible upstreams accept an image in user content but
+    treat an image nested in a tool_result as opaque text. Keep the tool
+    exchange valid by removing the image-bearing tool call/result pair, then
+    exposing the images in a following user message.
+    """
+
+    if not isinstance(messages, list):
+        return messages
+    removed_ids: set[str] = set()
+    pending_images: list[object] = []
+    pending_text: list[str] = []
+    rewritten: list[object] = []
+    for message in messages:
+        if not isinstance(message, dict):
+            rewritten.append(message)
+            continue
+        content = message.get("content")
+        if not isinstance(content, list):
+            rewritten.append(message)
+            continue
+        role = message.get("role")
+        blocks: list[object] = []
+        for block in content:
+            if (
+                role == "user"
+                and isinstance(block, dict)
+                and block.get("type") == "tool_result"
+            ):
+                result_content = block.get("content")
+                nested_blocks = result_content if isinstance(result_content, list) else []
+                images = [
+                    nested
+                    for nested in nested_blocks
+                    if isinstance(nested, dict) and nested.get("type") == "image"
+                ]
+                if images:
+                    call_id = block.get("tool_use_id")
+                    if isinstance(call_id, str):
+                        removed_ids.add(call_id)
+                    pending_images.extend(images)
+                    texts: list[str] = [
+                        cast(str, nested.get("text"))
+                        for nested in nested_blocks
+                        if isinstance(nested, dict)
+                        and nested.get("type") == "text"
+                        and isinstance(nested.get("text"), str)
+                    ]
+                    if texts:
+                        pending_text.append("\n".join(texts))
+                    continue
+            blocks.append(block)
+        if blocks:
+            rewritten.append({**message, "content": blocks})
+    if removed_ids:
+        cleaned: list[object] = []
+        for message in rewritten:
+            if not isinstance(message, dict) or message.get("role") != "assistant":
+                cleaned.append(message)
+                continue
+            content = message.get("content")
+            if not isinstance(content, list):
+                cleaned.append(message)
+                continue
+            blocks = [
+                block
+                for block in content
+                if not (
+                    isinstance(block, dict)
+                    and block.get("type") == "tool_use"
+                    and block.get("id") in removed_ids
+                )
+            ]
+            if blocks:
+                cleaned.append({**message, "content": blocks})
+        rewritten = cleaned
+    if pending_images:
+        text = "Image output from the earlier tool call."
+        if pending_text:
+            text += " " + " ".join(pending_text)
+        rewritten.append({
+            "role": "user",
+            "content": [{"type": "text", "text": text}, *pending_images],
+        })
+    return rewritten
+
+
 def _flatten_tool_outputs(messages: object) -> object:
     if not isinstance(messages, list):
         return messages
@@ -266,6 +355,10 @@ class LiteLlmMessagesBackend:
         # loops. Each request still owns its client and incremental iterator.
         httpx = importlib.import_module("httpx")
         arguments = dict(payload)
+        if route.engine == "anthropic":
+            arguments["messages"] = _promote_tool_result_images(
+                arguments.get("messages")
+            )
         # Messages thinking on an OpenAI-compatible route otherwise triggers
         # LiteLLM's automatic Responses API switch. These routes explicitly
         # select Chat Completions; translate before that dispatch decision.
