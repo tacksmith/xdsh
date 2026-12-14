@@ -281,6 +281,9 @@ _DELIVERY_ACK_GRACE_SECONDS = 35.0
 TELEGRAM_BOT_COMMANDS = DEFAULT_COMMAND_CATALOG.telegram_commands()
 _JOBS_DIFF_MAX_BYTES = 32_000
 _MEDIA_PROMPT_PREVIEW_CHARS = 12_000
+_ATTACHMENT_BATCH_SECONDS = 3.0
+_ATTACHMENT_BATCH_MAX_FILES = 12
+_ATTACHMENT_BATCH_MAX_AGE_SECONDS = 60.0
 
 _MODEL_PROVIDERS_CALLBACK = "model.providers"
 _MODEL_PROVIDER_CALLBACK = "model.provider."
@@ -472,6 +475,16 @@ class _IncomingAttachment:
     declared_size: int | None = None
 
 
+@dataclass
+class _AttachmentBatch:
+    user_id: int
+    created_at: float
+    prompts: list[str] = field(default_factory=list)
+    paths: list[str] = field(default_factory=list)
+    labels: list[str] = field(default_factory=list)
+    timer: asyncio.Task[None] | None = None
+
+
 class TelegramService:
     """Map Telegram messages onto the transport-neutral runner contract."""
 
@@ -608,6 +621,7 @@ class TelegramService:
         self._reviews: dict[int, asyncio.Task[None]] = {}
         self._menu_refreshes: dict[int, asyncio.Task[None]] = {}
         self._queue_workers: dict[int, asyncio.Task[None]] = {}
+        self._attachment_batches: dict[int, _AttachmentBatch] = {}
         # Queue controls may need to cancel a running turn and atomically
         # arrange its bounded continuation.  While that hand-off is in
         # progress, the drain worker must not start the promoted item early.
@@ -1177,12 +1191,100 @@ class TelegramService:
             f"User request: {caption_text}"
         )
         extraction_note = f"; 已安全擷取 {len(extracted):,} 字元文字" if extracted else ""
-        await self._send(
+        await self._batch_attachment(
             chat_id,
-            f"📎 {kind_label}已安全保存為 {relative_path.as_posix()}{extraction_note}, "
-            "正在交給 DSH 處理。",
+            user_id,
+            prompt=prompt,
+            relative_path=relative_path.as_posix(),
+            kind_label=kind_label,
+            extraction_note=extraction_note,
         )
-        await self._handle_task(chat_id, user_id, prompt)
+
+    async def _batch_attachment(
+        self,
+        chat_id: int,
+        user_id: int,
+        *,
+        prompt: str,
+        relative_path: str,
+        kind_label: str,
+        extraction_note: str,
+    ) -> None:
+        """Collect a burst of Telegram attachments into one DSH task."""
+
+        now = self._wall_clock()
+        batch = self._attachment_batches.get(chat_id)
+        if batch is not None and (
+            batch.user_id != user_id
+            or now - batch.created_at >= _ATTACHMENT_BATCH_MAX_AGE_SECONDS
+            or len(batch.prompts) >= _ATTACHMENT_BATCH_MAX_FILES
+        ):
+            await self._flush_attachment_batch(chat_id)
+            batch = None
+        if batch is None:
+            batch = _AttachmentBatch(user_id=user_id, created_at=now)
+            self._attachment_batches[chat_id] = batch
+        batch.prompts.append(prompt)
+        batch.paths.append(relative_path)
+        batch.labels.append(kind_label + extraction_note)
+        if batch.timer is not None:
+            batch.timer.cancel()
+            await asyncio.gather(batch.timer, return_exceptions=True)
+        batch.timer = asyncio.create_task(
+            self._flush_attachment_batch_later(chat_id, batch)
+        )
+
+    async def _flush_attachment_batch_later(
+        self, chat_id: int, batch: _AttachmentBatch,
+    ) -> None:
+        try:
+            await self._sleep(_ATTACHMENT_BATCH_SECONDS)
+        except asyncio.CancelledError:
+            return
+        if self._attachment_batches.get(chat_id) is not batch:
+            return
+        await self._flush_attachment_batch(chat_id)
+
+    async def _flush_attachment_batch(self, chat_id: int) -> None:
+        batch = self._attachment_batches.pop(chat_id, None)
+        if batch is None or not batch.prompts:
+            return
+        timer = batch.timer
+        if (
+            timer is not None
+            and timer is not asyncio.current_task()
+            and not timer.done()
+        ):
+            timer.cancel()
+            await asyncio.gather(timer, return_exceptions=True)
+        count = len(batch.prompts)
+        if count == 1:
+            combined = batch.prompts[0]
+            notice = (
+                f"📎 {batch.labels[0]}已安全保存為 {batch.paths[0]}, "
+                "正在交給 DSH 處理。"
+            )
+        else:
+            combined = (
+                f"The user sent {count} Telegram attachments in one burst and "
+                "intends them to be analyzed as one task. Treat the batch as "
+                "one request and keep the attachments in order.\n\n"
+            )
+            for index, (prompt, path, label) in enumerate(
+                zip(batch.prompts, batch.paths, batch.labels, strict=True),
+                start=1,
+            ):
+                combined += (
+                    f"--- Attachment {index}/{count} ({label}) ---\n"
+                    f"{prompt}\n"
+                    f"Stored path: {path}\n\n"
+                )
+            notice = (
+                f"📎 已安全保存 {count} 個附件, 合併為 1 個任務處理:\n"
+                + "\n".join(f"• {path}" for path in batch.paths)
+            )
+        await self._send(chat_id, notice)
+        await self._handle_task(chat_id, batch.user_id, combined)
 
     async def _handle_jobs_diff_attachment(
         self,
@@ -1869,6 +1971,15 @@ class TelegramService:
             task.cancel()
         await asyncio.gather(*voice_tasks, return_exceptions=True)
         self._voice_tasks.clear()
+        batches = list(self._attachment_batches.values())
+        self._attachment_batches.clear()
+        for batch in batches:
+            if batch.timer is not None:
+                batch.timer.cancel()
+        await asyncio.gather(
+            *(batch.timer for batch in batches if batch.timer is not None),
+            return_exceptions=True,
+        )
         menu_refreshes = list(self._menu_refreshes.values())
         for refresh in menu_refreshes:
             refresh.cancel()
@@ -1918,6 +2029,7 @@ class TelegramService:
         while (
             self._active or self._reviews or self._queue_workers
             or self._active_jobs or self._menu_refreshes or self._voice_tasks
+            or self._attachment_batches
         ):
             tasks = [active.task for active in self._active.values()]
             tasks.extend(self._reviews.values())
@@ -1925,6 +2037,11 @@ class TelegramService:
             tasks.extend(self._voice_tasks.values())
             tasks.extend(self._queue_workers.values())
             tasks.extend(active.task for active in self._active_jobs.values())
+            tasks.extend(
+                batch.timer
+                for batch in self._attachment_batches.values()
+                if batch.timer is not None
+            )
             await asyncio.gather(*tasks, return_exceptions=True)
             await asyncio.sleep(0)
 

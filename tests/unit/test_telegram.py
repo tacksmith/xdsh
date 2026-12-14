@@ -7877,3 +7877,36 @@ async def test_incomplete_plan_continues_when_tools_make_progress(
     delivered = [text for _, text in [*api.messages, *api.rich_messages]]
     assert any("finished" in text for text in delivered)
     await service.shutdown()
+
+
+async def test_four_rapid_video_messages_become_one_batched_task(tmp_path: Path) -> None:
+    api = FakeTelegramApi()
+    mp4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
+    payloads = []
+    for index in range(4):
+        file_id = f"video-{index}"
+        api.downloads[file_id] = mp4
+        payloads.append({
+            "message_id": 40 + index,
+            "chat": {"id": 42},
+            "from": {"id": 7},
+            "caption": "analyze this segment",
+            "video": {
+                "file_id": file_id,
+                "mime_type": "video/mp4",
+                "file_size": len(mp4),
+            },
+        })
+    runner = FakeRunner()
+    service = TelegramService(_config(tmp_path), api=api, runner=runner)
+
+    for update_id, message in enumerate(payloads, start=500):
+        await service.handle_update({"update_id": update_id, "message": message})
+    await service.wait_idle()
+    await service.shutdown()
+
+    assert len(runner.calls) == 1
+    prompt = runner.calls[0][0]
+    assert "4 Telegram attachments in one burst" in prompt
+    assert prompt.count("analyze this segment") == 4
+    assert sum("合併為 1" in text for _, text in api.messages) == 1
