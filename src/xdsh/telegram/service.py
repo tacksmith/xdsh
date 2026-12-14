@@ -282,6 +282,7 @@ TELEGRAM_BOT_COMMANDS = DEFAULT_COMMAND_CATALOG.telegram_commands()
 _JOBS_DIFF_MAX_BYTES = 32_000
 _MEDIA_PROMPT_PREVIEW_CHARS = 12_000
 _ATTACHMENT_BATCH_SECONDS = 3.0
+_ATTACHMENT_GROUP_SECONDS = 20.0
 _ATTACHMENT_BATCH_MAX_FILES = 12
 _ATTACHMENT_BATCH_MAX_AGE_SECONDS = 60.0
 
@@ -473,12 +474,14 @@ class _IncomingAttachment:
     filename: str
     mime_type: str
     declared_size: int | None = None
+    media_group_id: str | None = None
 
 
 @dataclass
 class _AttachmentBatch:
     user_id: int
     created_at: float
+    media_group_id: str | None = None
     prompts: list[str] = field(default_factory=list)
     paths: list[str] = field(default_factory=list)
     labels: list[str] = field(default_factory=list)
@@ -1014,6 +1017,13 @@ class TelegramService:
         *,
         caption: str | None,
     ) -> None:
+        raw_group_id = message.get("media_group_id")
+        if (
+            isinstance(raw_group_id, str)
+            and raw_group_id
+            and len(raw_group_id) <= 256
+        ):
+            attachment = replace(attachment, media_group_id=raw_group_id)
         if attachment.kind == "voice":
             voice = _mapping(message.get("voice")) or {}
             duration = _integer(voice.get("duration")) or 0
@@ -1198,6 +1208,7 @@ class TelegramService:
             relative_path=relative_path.as_posix(),
             kind_label=kind_label,
             extraction_note=extraction_note,
+            media_group_id=attachment.media_group_id,
         )
 
     async def _batch_attachment(
@@ -1209,20 +1220,26 @@ class TelegramService:
         relative_path: str,
         kind_label: str,
         extraction_note: str,
+        media_group_id: str | None = None,
     ) -> None:
-        """Collect a burst of Telegram attachments into one DSH task."""
+        """Collect one Telegram burst or media group into one DSH task."""
 
         now = self._wall_clock()
         batch = self._attachment_batches.get(chat_id)
         if batch is not None and (
             batch.user_id != user_id
+            or batch.media_group_id != media_group_id
             or now - batch.created_at >= _ATTACHMENT_BATCH_MAX_AGE_SECONDS
             or len(batch.prompts) >= _ATTACHMENT_BATCH_MAX_FILES
         ):
             await self._flush_attachment_batch(chat_id)
             batch = None
         if batch is None:
-            batch = _AttachmentBatch(user_id=user_id, created_at=now)
+            batch = _AttachmentBatch(
+                user_id=user_id,
+                created_at=now,
+                media_group_id=media_group_id,
+            )
             self._attachment_batches[chat_id] = batch
         batch.prompts.append(prompt)
         batch.paths.append(relative_path)
@@ -1237,8 +1254,13 @@ class TelegramService:
     async def _flush_attachment_batch_later(
         self, chat_id: int, batch: _AttachmentBatch,
     ) -> None:
+        window = (
+            _ATTACHMENT_GROUP_SECONDS
+            if batch.media_group_id is not None
+            else _ATTACHMENT_BATCH_SECONDS
+        )
         try:
-            await self._sleep(_ATTACHMENT_BATCH_SECONDS)
+            await self._sleep(window)
         except asyncio.CancelledError:
             return
         if self._attachment_batches.get(chat_id) is not batch:
