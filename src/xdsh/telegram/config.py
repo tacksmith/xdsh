@@ -165,9 +165,9 @@ class TelegramConfig:
             raise TelegramConfigurationError(
                 "max thinking characters must be between 1000 and 100000"
             )
-        if not 1_024 <= self.max_attachment_bytes <= 20_000_000:
+        if not 1_024 <= self.max_attachment_bytes <= 2_000_000_000:
             raise TelegramConfigurationError(
-                "maximum attachment size must be between 1024 and 20000000 bytes"
+                "maximum attachment size must be between 1024 and 2000000000 bytes"
             )
         try:
             validate_parallel_tool_limit(self.max_parallel_tool_calls)

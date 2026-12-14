@@ -626,10 +626,11 @@ class TelegramService:
         )
         self._external = external_clients or ExternalClients()
         self._agent_external_gateway = agent_external_gateway
+        media_bytes = min(config.max_attachment_bytes, 100_000_000)
         self._media = media_pipeline or NativeSafeMediaPipeline(
             MediaPolicy(
-                max_bytes=config.max_attachment_bytes,
-                max_uncompressed_bytes=min(config.max_attachment_bytes * 2, 40_000_000),
+                max_bytes=media_bytes,
+                max_uncompressed_bytes=min(media_bytes * 2, 200_000_000),
             ),
             audit=self._external_audit,
         )
@@ -1106,24 +1107,40 @@ class TelegramService:
                     )
                     return
             workspace = self._workspace_for(chat_id, session)
-            content = await self._api.download_file(
-                attachment.file_id,
-                max_bytes=self.config.max_attachment_bytes,
-            )
             prefix = (
                 str(_integer(message.get("message_id")))
                 if (_integer(message.get("message_id")) or 0) > 0
                 else "message"
             )
             stored_filename = f"telegram-{prefix}-{attachment.filename}"
-            artifact = await asyncio.to_thread(
-                self._media.ingest,
-                content,
-                filename=attachment.filename,
-                declared_mime=attachment.mime_type,
-                destination=workspace / "attachments",
-                stored_filename=stored_filename,
-            )
+            local_path: str | None = None
+            if attachment.kind == "video":
+                resolver = getattr(self._api, "local_file_path", None)
+                if callable(resolver):
+                    local_path = await resolver(attachment.file_id)
+            if local_path is not None:
+                artifact = await asyncio.to_thread(
+                    self._media.ingest_local_file,
+                    Path(local_path),
+                    filename=attachment.filename,
+                    declared_mime=attachment.mime_type,
+                    destination=workspace / "attachments",
+                    stored_filename=stored_filename,
+                    max_bytes=self.config.max_attachment_bytes,
+                )
+            else:
+                content = await self._api.download_file(
+                    attachment.file_id,
+                    max_bytes=self.config.max_attachment_bytes,
+                )
+                artifact = await asyncio.to_thread(
+                    self._media.ingest,
+                    content,
+                    filename=attachment.filename,
+                    declared_mime=attachment.mime_type,
+                    destination=workspace / "attachments",
+                    stored_filename=stored_filename,
+                )
             if artifact.path is None:
                 raise MediaSecurityError("media pipeline did not persist the attachment")
             relative_path = artifact.path.relative_to(workspace)

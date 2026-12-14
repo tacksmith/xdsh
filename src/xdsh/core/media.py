@@ -257,6 +257,99 @@ class NativeSafeMediaPipeline:
             )
             raise MediaSecurityError("media inspection or storage failed") from error
 
+    def ingest_local_file(
+        self,
+        source: Path,
+        *,
+        filename: str,
+        declared_mime: str | None,
+        destination: Path,
+        stored_filename: str,
+        max_bytes: int,
+    ) -> MediaArtifact:
+        """Stream a trusted local Bot API file into the workspace.
+
+        This path exists for large videos.  It never reads the whole file into
+        memory: the header is sniffed, then bytes are copied with a bounded
+        chunk loop and hashed incrementally.
+        """
+
+        if max_bytes <= 0:
+            raise MediaSecurityError("media payload exceeds byte limit")
+        source_path = Path(source)
+        if source_path.is_symlink() or not source_path.is_file():
+            raise MediaSecurityError("local media source is not a regular file")
+        size = source_path.stat().st_size
+        if size <= 0:
+            raise MediaSecurityError("media payload is empty")
+        if size > max_bytes:
+            raise MediaSecurityError("media payload exceeds byte limit")
+        safe_name = _safe_filename(filename, self.policy.max_filename_chars)
+        declared = _normalize_mime(declared_mime)
+        directory = _safe_destination(destination)
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        directory.chmod(0o700)
+        if directory.is_symlink() or not directory.is_dir():
+            raise MediaSecurityError("media destination is not a private directory")
+        storage_name = _safe_filename(stored_filename, self.policy.max_filename_chars)
+        target = directory / storage_name
+        try:
+            with source_path.open("rb") as source_stream:
+                header = source_stream.read(min(65_536, size))
+                if not header:
+                    raise MediaSecurityError("media payload is empty")
+                sniffed = _sniff(header)
+                if sniffed.kind not in {"video", "audio", "image"}:
+                    raise MediaSecurityError("local media is not audio, video, or image")
+                _validate_declared_mime(declared, sniffed.mime)
+                descriptor = os.open(
+                    target,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+                    0o600,
+                )
+                digest = hashlib.sha256()
+                copied = 0
+                try:
+                    with os.fdopen(descriptor, "wb") as target_stream:
+                        for chunk in (header,):
+                            target_stream.write(chunk)
+                            digest.update(chunk)
+                            copied += len(chunk)
+                        while True:
+                            chunk = source_stream.read(1_048_576)
+                            if not chunk:
+                                break
+                            copied += len(chunk)
+                            if copied > max_bytes:
+                                raise MediaSecurityError("media payload exceeds byte limit")
+                            target_stream.write(chunk)
+                            digest.update(chunk)
+                        target_stream.flush()
+                        os.fsync(target_stream.fileno())
+                except BaseException:
+                    target.unlink(missing_ok=True)
+                    raise
+            if copied != size:
+                target.unlink(missing_ok=True)
+                raise MediaSecurityError("local media size changed while copying")
+            return MediaArtifact(
+                filename=safe_name,
+                declared_mime=declared,
+                detected_mime=sniffed.mime,
+                kind=sniffed.kind,
+                size=copied,
+                sha256=digest.hexdigest(),
+                path=target,
+                text="",
+                warnings=(),
+                metadata=dict(sniffed.metadata),
+            )
+        except MediaSecurityError:
+            raise
+        except (OSError, RuntimeError, ValueError) as error:
+            target.unlink(missing_ok=True)
+            raise MediaSecurityError("local media inspection or storage failed") from error
+
     def _inspect_archive(self, content: bytes, mime: str) -> dict[str, int | str]:
         if mime == "application/zip":
             return _inspect_zip(content, self.policy)
@@ -448,6 +541,10 @@ def _sniff(content: bytes) -> _Sniffed:
     if content.startswith(b"RIFF") and len(content) >= 12 and content[8:12] == b"WEBP":
         webp_metadata = _webp_dimensions(content)
         return _Sniffed("image/webp", "image", webp_metadata)
+    if len(content) >= 12 and content[4:8] == b"ftyp":
+        return _Sniffed("video/mp4", "video")
+    if content.startswith(b"\x1aE\xdf\xa3"):
+        return _Sniffed("video/webm", "video")
     if content.startswith(b"%PDF-"):
         return _Sniffed("application/pdf", "document")
     if content.startswith(b"MZ"):

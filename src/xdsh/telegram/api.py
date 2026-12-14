@@ -10,6 +10,7 @@ import re
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol, cast, runtime_checkable
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -406,6 +407,32 @@ class TelegramBotApi:
         if isinstance(size, int) and not isinstance(size, bool) and size > max_bytes:
             raise TelegramRequestRejected("Telegram attachment exceeds the configured limit")
         return await asyncio.to_thread(self._download_file_sync, path, max_bytes)
+
+    async def local_file_path(self, file_id: str) -> str | None:
+        """Return the absolute path exposed by a local Bot API server.
+
+        Cloud Bot API returns a relative download path; local mode returns an
+        absolute server path.  Only the latter is usable for zero-copy large
+        attachment ingestion.
+        """
+
+        if not file_id or len(file_id) > 512 or any(character.isspace() for character in file_id):
+            raise ValueError("Telegram file ID is invalid")
+        result = await self._call(
+            "getFile",
+            {"file_id": file_id},
+            network_timeout_seconds=10.0,
+        )
+        file = _string_mapping(result)
+        path = file.get("file_path") if file is not None else None
+        if not isinstance(path, str) or not path or "\x00" in path:
+            raise TelegramApiError("Telegram getFile returned an invalid path")
+        candidate = Path(path)
+        if not candidate.is_absolute():
+            return None
+        if not candidate.is_file():
+            raise TelegramApiError("Telegram local file path is not readable")
+        return str(candidate)
 
     async def send_chat_action(self, chat_id: int, action: str) -> None:
         await self._call(

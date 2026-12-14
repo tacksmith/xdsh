@@ -14,11 +14,16 @@ from xdsh.core.providers import ProviderConnection, ProviderRegistry
 from xdsh.ops.model_gateway import ModelGatewayServer
 
 
-def _start_model_relay(local_port: int, upstream_port: int) -> None:
+def _start_model_relay(
+    local_port: int,
+    upstream_port: int,
+    upstream_host: str = "172.30.108.1",
+) -> None:
     class Relay(socketserver.BaseRequestHandler):
         def handle(self) -> None:
             try:
-                with socket.create_connection(("172.30.108.1", upstream_port), timeout=15) as upstream:
+                upstream_address = (upstream_host, upstream_port)
+                with socket.create_connection(upstream_address, timeout=15) as upstream:
                     self.request.settimeout(1800)
                     upstream.settimeout(1800)
                     peers = {self.request: upstream, upstream: self.request}
@@ -71,6 +76,9 @@ def main() -> int:
     os.environ.setdefault("TMPDIR", str(temp_root))
     _start_model_relay(18090, 18090)
     _start_model_relay(18091, 18091)
+    # Local Bot API server on the host Docker bridge; XDSH reaches its
+    # loopback relay because the Telegram API base URL must stay loopback.
+    _start_model_relay(18092, 8082)
     registry = ProviderRegistry(Path("/state/config/providers"))
     opencode_route = ProviderConnection(
         model="deepseek-v4.1-flash",
