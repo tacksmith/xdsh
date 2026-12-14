@@ -1061,12 +1061,6 @@ class TelegramService:
                     record=record,
                 )
             return
-        if self._chat_busy(chat_id):
-            await self._send(
-                chat_id,
-                "目前任務仍在執行。請先 /cancel, 或等待完成後再傳附件。",
-            )
-            return
         if (
             attachment.declared_size is not None
             and attachment.declared_size > self.config.max_attachment_bytes
