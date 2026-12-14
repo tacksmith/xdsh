@@ -1070,10 +1070,18 @@ class TelegramService:
             attachment.declared_size is not None
             and attachment.declared_size > self.config.max_attachment_bytes
         ):
-            await self._send(
-                chat_id,
-                f"⚠️ 附件超過 {self.config.max_attachment_bytes // 1_000_000} MB 上限, 未下載。",
-            )
+            if attachment.kind == "video":
+                await self._send(
+                    chat_id,
+                    "⚠️ Telegram Bot API 單檔下載上限是 20 MB; "
+                    f"這個影片約 {attachment.declared_size // 1_000_000} MB, "
+                    "無法接收。請壓縮到 20 MB 以下, 或發關鍵幀截圖。",
+                )
+            else:
+                await self._send(
+                    chat_id,
+                    f"⚠️ 附件超過 {self.config.max_attachment_bytes // 1_000_000} MB 上限, 未下載。",
+                )
             return
         try:
             session = self._sessions.current(chat_id)
@@ -1130,7 +1138,12 @@ class TelegramService:
             await self._send(chat_id, "⚠️ 附件下載或安全保存失敗; 任務未開始。")
             return
 
-        kind_label = {"document": "文件", "photo": "圖片", "voice": "語音"}[attachment.kind]
+        kind_label = {
+            "document": "文件",
+            "photo": "圖片",
+            "voice": "語音",
+            "video": "影片",
+        }[attachment.kind]
         caption_text = caption or f"請分析這個{kind_label}並回覆重點。"
         extracted = artifact.text[:_MEDIA_PROMPT_PREVIEW_CHARS]
         extracted_prompt = ""
@@ -9560,6 +9573,15 @@ def _message_attachment(message: Mapping[str, object]) -> _IncomingAttachment | 
             voice,
             default_filename="voice.ogg",
             default_mime="audio/ogg",
+        )
+
+    video = _mapping(message.get("video"))
+    if video is not None:
+        return _attachment_from_mapping(
+            "video",
+            video,
+            default_filename="video.mp4",
+            default_mime="video/mp4",
         )
 
     raw_photos = message.get("photo")
