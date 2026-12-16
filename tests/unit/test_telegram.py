@@ -7891,6 +7891,7 @@ async def test_four_rapid_video_messages_become_one_batched_task(tmp_path: Path)
             "chat": {"id": 42},
             "from": {"id": 7},
             "caption": "analyze this segment",
+            "media_group_id": "group-1",
             "video": {
                 "file_id": file_id,
                 "mime_type": "video/mp4",

@@ -485,6 +485,7 @@ class _AttachmentBatch:
     prompts: list[str] = field(default_factory=list)
     paths: list[str] = field(default_factory=list)
     labels: list[str] = field(default_factory=list)
+    orders: list[int] = field(default_factory=list)
     timer: asyncio.Task[None] | None = None
 
 
@@ -625,6 +626,8 @@ class TelegramService:
         self._menu_refreshes: dict[int, asyncio.Task[None]] = {}
         self._queue_workers: dict[int, asyncio.Task[None]] = {}
         self._attachment_batches: dict[int, _AttachmentBatch] = {}
+        self._attachment_tasks: set[asyncio.Task[None]] = set()
+        self._attachment_download_slots = asyncio.Semaphore(4)
         # Queue controls may need to cancel a running turn and atomically
         # arrange its bounded continuation.  While that hand-off is in
         # progress, the drain worker must not start the promoted item early.
@@ -814,13 +817,29 @@ class TelegramService:
             return
         attachment = _message_attachment(message)
         if attachment is not None:
-            await self._handle_attachment(
-                chat_id,
-                user_id,
-                message,
-                attachment,
-                caption=_message_text(message),
-            )
+            if message.get("media_group_id") is not None:
+                # Media-group members arrive as separate updates. Downloading
+                # them inline would keep the poller blocked and make later
+                # members miss the batch window; run bounded parallel ingestion.
+                task = asyncio.create_task(
+                    self._ingest_attachment_task(
+                        chat_id,
+                        user_id,
+                        message,
+                        attachment,
+                        caption=_message_text(message),
+                    )
+                )
+                self._attachment_tasks.add(task)
+                task.add_done_callback(self._attachment_tasks.discard)
+            else:
+                await self._handle_attachment(
+                    chat_id,
+                    user_id,
+                    message,
+                    attachment,
+                    caption=_message_text(message),
+                )
             return
         text = _message_text(message)
         if text is None:
@@ -1209,7 +1228,31 @@ class TelegramService:
             kind_label=kind_label,
             extraction_note=extraction_note,
             media_group_id=attachment.media_group_id,
+            message_id=_integer(message.get("message_id")) or 0,
         )
+
+    async def _ingest_attachment_task(
+        self,
+        chat_id: int,
+        user_id: int,
+        message: Mapping[str, object],
+        attachment: _IncomingAttachment,
+        *,
+        caption: str | None,
+    ) -> None:
+        try:
+            async with self._attachment_download_slots:
+                await self._handle_attachment(
+                    chat_id,
+                    user_id,
+                    message,
+                    attachment,
+                    caption=caption,
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            LOGGER.exception("Parallel Telegram attachment ingestion failed")
 
     async def _batch_attachment(
         self,
@@ -1221,6 +1264,7 @@ class TelegramService:
         kind_label: str,
         extraction_note: str,
         media_group_id: str | None = None,
+        message_id: int = 0,
     ) -> None:
         """Collect one Telegram burst or media group into one DSH task."""
 
@@ -1244,6 +1288,7 @@ class TelegramService:
         batch.prompts.append(prompt)
         batch.paths.append(relative_path)
         batch.labels.append(kind_label + extraction_note)
+        batch.orders.append(message_id)
         if batch.timer is not None:
             batch.timer.cancel()
             await asyncio.gather(batch.timer, return_exceptions=True)
@@ -1279,23 +1324,28 @@ class TelegramService:
         ):
             timer.cancel()
             await asyncio.gather(timer, return_exceptions=True)
-        count = len(batch.prompts)
+        ordered = sorted(
+            zip(
+                batch.orders,
+                batch.prompts,
+                batch.paths,
+                batch.labels,
+                strict=True,
+            ),
+            key=lambda item: item[0],
+        )
+        count = len(ordered)
         if count == 1:
-            combined = batch.prompts[0]
-            notice = (
-                f"📎 {batch.labels[0]}已安全保存為 {batch.paths[0]}, "
-                "正在交給 DSH 處理。"
-            )
+            _, prompt, path, label = ordered[0]
+            combined = prompt
+            notice = f"📎 {label}已安全保存為 {path}, 正在交給 DSH 處理。"
         else:
             combined = (
                 f"The user sent {count} Telegram attachments in one burst and "
                 "intends them to be analyzed as one task. Treat the batch as "
                 "one request and keep the attachments in order.\n\n"
             )
-            for index, (prompt, path, label) in enumerate(
-                zip(batch.prompts, batch.paths, batch.labels, strict=True),
-                start=1,
-            ):
+            for index, (_, prompt, path, label) in enumerate(ordered, start=1):
                 combined += (
                     f"--- Attachment {index}/{count} ({label}) ---\n"
                     f"{prompt}\n"
@@ -1303,7 +1353,7 @@ class TelegramService:
                 )
             notice = (
                 f"📎 已安全保存 {count} 個附件, 合併為 1 個任務處理:\n"
-                + "\n".join(f"• {path}" for path in batch.paths)
+                + "\n".join(f"• {path}" for _, _, path, _ in ordered)
             )
         await self._send(chat_id, notice)
         await self._handle_task(chat_id, batch.user_id, combined)
@@ -1993,6 +2043,11 @@ class TelegramService:
             task.cancel()
         await asyncio.gather(*voice_tasks, return_exceptions=True)
         self._voice_tasks.clear()
+        attachment_tasks = list(self._attachment_tasks)
+        self._attachment_tasks.clear()
+        for task in attachment_tasks:
+            task.cancel()
+        await asyncio.gather(*attachment_tasks, return_exceptions=True)
         batches = list(self._attachment_batches.values())
         self._attachment_batches.clear()
         for batch in batches:
@@ -2051,7 +2106,7 @@ class TelegramService:
         while (
             self._active or self._reviews or self._queue_workers
             or self._active_jobs or self._menu_refreshes or self._voice_tasks
-            or self._attachment_batches
+            or self._attachment_batches or self._attachment_tasks
         ):
             tasks = [active.task for active in self._active.values()]
             tasks.extend(self._reviews.values())
@@ -2064,6 +2119,7 @@ class TelegramService:
                 for batch in self._attachment_batches.values()
                 if batch.timer is not None
             )
+            tasks.extend(self._attachment_tasks)
             await asyncio.gather(*tasks, return_exceptions=True)
             await asyncio.sleep(0)
 
@@ -2524,6 +2580,20 @@ class TelegramService:
         safe_original_text = redact_sensitive_text(original_text)
         try:
             await self._consume_events(chat_id, runner_text, progress, renderer)
+            # A provider-side stream error can end an otherwise healthy turn
+            # without a tool boundary. Ask once for a state-preserving
+            # continuation instead of making the user resend the whole task.
+            if self._transient_ai_error(renderer) and not progress.cancel_requested:
+                LOGGER.warning("Transient PI_AI_ERROR; asking for one continuation")
+                renderer.error = None
+                renderer.finish = None
+                self._mark_progress_continuing(progress)
+                await self._consume_events(
+                    chat_id,
+                    self._transient_retry_prompt(progress.language),
+                    progress,
+                    renderer,
+                )
             # Some models finish a successful turn with reasoning only, or
             # stop after narrating the next step while the todo plan is still
             # incomplete. The user should not have to type "continue"
@@ -2749,6 +2819,33 @@ class TelegramService:
         return sum(
             item.status.casefold() in {"completed", "done"}
             for item in progress.live.todo_items
+        )
+
+    @staticmethod
+    def _transient_ai_error(renderer: TurnRenderer) -> bool:
+        error = renderer.error
+        return error is not None and (
+            error.code == "PI_AI_ERROR" or error.retryable
+        )
+
+    @staticmethod
+    def _transient_retry_prompt(language: str) -> str:
+        value = language.casefold()
+        if value.startswith("zh-tw") or value.startswith("zh-hant"):
+            return (
+                "上一次模型請求發生臨時錯誤 (PI_AI_ERROR)。請從目前會話狀態繼續完成任務, "
+                "不要重複已成功的工具呼叫; 若任務已完成, 請直接總結結果。"
+            )
+        if value.startswith("zh"):
+            return (
+                "上一次模型请求发生临时错误 (PI_AI_ERROR)。请从当前会话状态继续完成任务, "
+                "不要重复已成功的工具调用; 若任务已完成, 请直接总结结果。"
+            )
+        return (
+            "The previous model request failed transiently (PI_AI_ERROR). "
+            "Continue the task from the current session state; do not repeat "
+            "tool calls that already succeeded. If the task is complete, "
+            "summarize the result."
         )
 
     @classmethod
