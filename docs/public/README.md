@@ -1,4 +1,4 @@
-# XDSH
+# XDSH 0.2
 
 Laptop deployments: [optional keep-awake](KEEP_AWAKE.md) requests idle-sleep
 protection while the Bot runs; setup option `xdsh-setup --keep-awake on`.
@@ -38,7 +38,7 @@ character limits and factual correctness are not guaranteed.
 ## Deployment map
 
 ```text
-Telegram / QQ / CLI → XDSH → DshRunner → official DSH RC2
+Telegram / QQ / CLI → XDSH → DshRunner → official DSH 0.2.2-rc.5
                                       ↓ Anthropic Messages
                               loopback model gateway
                                       ↓ provider API
@@ -209,7 +209,7 @@ release into the generated `~/.xdsh/config/cli.env.example` or
 If a live environment file already exists, edit it in place; do not overwrite
 credentials or settings with a fresh template.
 
-The stable RC2 publication uses one deliberately aligned release line:
+The stable 0.2.2-rc.5 publication uses one deliberately aligned release line:
 XDSH `0.2.2-rc.5` and DSH `0.2.2-rc.5`, with
 `deepseek-harness-sdk==0.2.2rc2` as the separately versioned protocol client.
 The Python distribution spells the same prerelease as `0.2.2rc5` to comply
@@ -217,7 +217,7 @@ with PEP 440, so `xdsh[channels]==0.2.2rc5` and DSH `0.2.2-rc.5` are the same
 compatibility pair. The installer rejects every other DSH line. See the exact
 mapping in [`RELEASE-NOTES-0.2.2-rc.5.md`](RELEASE-NOTES-0.2.2-rc.5.md).
 
-The aligned RC2 pairing is the active stable publication and rollback baseline.
+The aligned 0.2.2-rc.5 pairing is the active stable publication and rollback baseline.
 See [`RC2-BASELINE.md`](RC2-BASELINE.md) and
 [`rc2-baseline.json`](rc2-baseline.json) for the exact lock. The former
 `0.1.0a0-rc2` artifacts are retained as maintainer-only immutable historical
@@ -311,7 +311,7 @@ Rate limiting is enforced below every transport. The official DSH retry policy
 is bounded to five retries per failure episode: approximately 5, 10, 20, 40,
 80 seconds with 10% jitter (155 seconds nominal total; 120 seconds per-wait cap).
 XDSH limits in-flight turns and paces routes with a capped `Retry-After`
-cooldown. RC2's pi-ai adapter can discard the hint; see
+cooldown. 0.2.2-rc.5's pi-ai adapter can discard the hint; see
 [provider limits](PROVIDERS.md#upstream-rate-limits). A 429 never causes an implicit task
 replay: after the bound, XDSH emits a structured rate-limit result, keeps the
 partial answer/progress, and leaves a later retry to the user. Fallback is
@@ -447,7 +447,7 @@ the exact operation to the official `dsh plugin` CLI. Set
 without it, inventory remains read-only. `/plugins invoke` is available only
 through an authenticated gateway that explicitly declares the package and
 passes the versioned `xdsh-plugin-invoke-v1` handshake (the compatibility-era
-capability-only adapter is still accepted). On RC2, ordinary tool plugins are
+capability-only adapter is still accepted). On 0.2.2-rc.5, ordinary tool plugins are
 instead selected and called by the DSH agent because the stdio JSON-RPC surface
 has no direct Host invocation method. `/plugins` exposes one coherent snapshot
 and stable route codes (`direct_gateway`, `agent_tool_only`,
@@ -579,7 +579,7 @@ The candidate gates are listed in [`RELEASE-MATRIX.md`](RELEASE-MATRIX.md).
 
 The clean source bundle includes a locked dependency graph, credential-free
 core contract tests (the current count is reported by pytest), and a self-contained GitHub
-Actions workflow. It checks the stable RC2 identity, event/session/model/plugin/
+Actions workflow. It checks the stable 0.2.2-rc.5 identity, event/session/model/plugin/
 memory/guard contracts, static types, formatting, the synthetic 429 boundary,
 clean re-export, manifest verification, and archive build without production
 credentials or host state. Deployment/adversarial fixtures and live tests stay
@@ -594,7 +594,7 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before changing code,
 Use only the version pairs listed in [`COMPATIBILITY.md`](COMPATIBILITY.md).
 How version numbers evolve — including fixes on a published line and the move to
 a next aligned line — is defined in [`VERSIONING.md`](VERSIONING.md).
-The RC2 archive is an immutable rollback baseline; a later XDSH candidate and
+The 0.1.0a0-rc2 archive is an immutable rollback baseline; a later XDSH candidate and
 its DSH runtime must pass a separate matrix before deployment.
 
 XDSH is released under the [Apache License 2.0](../../LICENSE). The DSH runtime,

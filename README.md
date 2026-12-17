@@ -1,4 +1,4 @@
-# XDSH
+# XDSH 0.2
 
 **Use DeepSeek Harness from Telegram, QQ Official Bot, or your terminal—with
 managed sessions, visible progress, approval-gated memory and bounded task
@@ -10,11 +10,10 @@ execution.**
 This tree pairs **XDSH 0.2.2-rc.5 with DSH 0.2.2-rc.5** (SDK `0.2.2rc2`).
 The Python package spells it `0.2.2rc5`.
 
-> **Port status:** the runner seam, version contract, unit suite and an isolated
-> real-runtime smoke are green. Telegram approvals/user questions and several
-> live gates are still in progress; see [status](docs/STATUS.md) and the
-> [port plan](docs/PORT-PLAN.md). Do not point the live `xdsh-mac` deployment at
-> this tree yet. Do not install DSH `latest` for this tree.
+> **Release status:** XDSH 0.2.2-rc.5 is the public 0.2 release line, verified
+> against the pinned DSH 0.2.2-rc.5 runtime. See [status](docs/STATUS.md) and
+> [release notes](docs/public/RELEASE-NOTES-0.2.2-rc.5.md). Pin the matching DSH
+> runtime; do not install DSH `latest` for this tree.
 [Exact compatibility](docs/public/COMPATIBILITY.md).
 
 Running a Bot on a laptop? Optional [service-scoped keep-awake](docs/public/KEEP_AWAKE.md)
@@ -51,7 +50,7 @@ require explicit compatibility testing.
 
 These are benefits of the combination, not claims that each feature is unique
 or that every model becomes faster. DSH's CLI/Web UI and official plugin manager
-remain independently usable. Plugin discovery does not mean every RC2 Host-only
+remain independently usable. Plugin discovery does not mean every DSH 0.2.2-rc.5 Host-only
 plugin action can be called remotely.
 
 ## Deployment: four parts, one host to start
@@ -83,7 +82,7 @@ a working deployment, invent download URLs, silently swap models or publish.
 ```text
 Telegram / QQ Official Bot / terminal
         ↓
-XDSH → DshRunner → official DSH RC2
+XDSH → DshRunner → official DSH 0.2.2-rc.5
                           ↓ Anthropic Messages
                loopback model gateway
                           ↓ provider-specific API
@@ -139,9 +138,9 @@ completed Todo certify scientific correctness or full requirement coverage.
 [Models](docs/public/PROVIDERS.md) · [Compatibility](docs/public/COMPATIBILITY.md) ·
 [Contributing](docs/public/CONTRIBUTING.md) · [Support](docs/public/SUPPORT.md)
 
-Maintainer evidence lives in `HANDOFF.md` and `docs/research/`; historical private
-deployment details are not user prerequisites. Publish the sanitized public
-export, not the maintainer workspace and its local artifacts.
+Release evidence lives in `docs/ACCEPTANCE.md`, `docs/STATUS.md` and the
+[release notes](docs/public/RELEASE-NOTES-0.2.2-rc.5.md). Historical private
+deployment details are not user prerequisites.
 
 ## License
 

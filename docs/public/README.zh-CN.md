@@ -1,4 +1,4 @@
-# XDSH
+# XDSH 0.2
 
 笔记本部署可选[服务防自动休眠](KEEP_AWAKE.md)：使用 `xdsh-setup --keep-awake on`，
 Bot 运行期间申请保护，退出自动释放；可能增加耗电。容器及 WSL 需宿主机配合。
@@ -249,7 +249,7 @@ metadata/health check 适合并发；写入、编辑、安装、状态变更、�
 所有交互入口都在底层使用同一个限流边界。官方 DSH 的重试策略默认最多重试
 5 次（每段连续失败独立计数），约等待 5、10、20、40、80 秒，附加 10% 抖动，
 累计名义等待 155 秒，单次上限 120 秒。XDSH 另外限制并发与路由冷却。
-RC2 pi-ai 适配器可能丢失 `Retry-After` 提示，参见
+0.2.2-rc.5 pi-ai 适配器可能丢失 `Retry-After` 提示，参见
 [模型限流说明](PROVIDERS.md#upstream-rate-limits)。遇到 429 时不会自动重放整项任务，也不会立即
 切换到共享配额的 fallback；达到上限会保留部分答案和进度，并以结构化限流
 状态结束。只有确认备用路由使用独立配额时，才设置
@@ -335,7 +335,7 @@ DSH 仍可通过自己的 CLI 或 Web UI 独立运行。XDSH 在打开 `/plugins
 官方 `dsh plugin` CLI。设置 `XDSH_DSH_PLUGIN_COMMAND`（官方 CLI argv）才能
 启用变更；未设置时仅提供只读 inventory。`/plugins invoke` 只有在已认证网关
 明确声明 `plugin:<package>` 并通过版本化的 `xdsh-plugin-invoke-v1` 握手时才
-开放（兼容旧测试适配器仍接受 capability-only 形式）。RC2 的 stdio JSON-RPC
+开放（兼容旧测试适配器仍接受 capability-only 形式）。0.2.2-rc.5 的 stdio JSON-RPC
 没有直接 Host 调用方法，普通 tool 插件仍由 DSH agent 在任务中选择和调用。
 `/plugins` 返回一次性一致快照，并显示稳定的路由代码
 (`direct_gateway`、`agent_tool_only`、`direct_unavailable`、`gateway_invalid`)；
@@ -391,16 +391,16 @@ Curator 只根据观测指标给出人工 review/archive 建议，不会自动�
 
 ## 版本与边界
 
-RC2 固定配对是 XDSH／DSH `0.2.2-rc.5`，协议 SDK 为 `0.2.2rc2`；
+0.2.2-rc.5 固定配对是 XDSH／DSH `0.2.2-rc.5`，协议 SDK 为 `0.2.2rc2`；
 模型不绑定特定供应商，请配置自己的精确路由。旧的 `0.1.0a0-rc2` 回滚证据由维护者在公开源码包之外
 以不可变方式保留；后续候选版本使用独立的状态目录、镜像和运行时，不覆盖
 该证据。当前发布候选还包含排队续接优先级稳定化和
 `/queue insert` 别名。
-当前稳定 RC2 使用与 DSH 对齐的版本线：XDSH 与 DSH 都是
+当前稳定 0.2.2-rc.5 使用与 DSH 对齐的版本线：XDSH 与 DSH 都是
 `0.2.2-rc.5`。Python 包按 PEP 440 写作 `0.2.2rc5`，两种写法代表同一
 个预发布版本；协议客户端 `deepseek-harness-sdk==0.2.2rc2` 仍单独维护。
 旧的 `0.1.0a0-rc2` 只作为公开源码包之外的不可变历史证据保留，不再作为当前安装版本。
-详见 [RC2 发布说明](RELEASE-NOTES-0.2.2-rc.5.md)。
+详见 [0.2.2-rc.5 发布说明](RELEASE-NOTES-0.2.2-rc.5.md)。
 
 XDSH 不打包 DSH runtime、Provider 凭据或生产状态。所有部署状态默认位于
 `~/.xdsh`，服务只绑定 loopback。运行前请阅读 [安全说明](SECURITY.md) 和

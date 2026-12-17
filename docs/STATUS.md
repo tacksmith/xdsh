@@ -1,4 +1,4 @@
-# XDSH 0.2 status (2026-12-04)
+# XDSH 0.2 status (2026-12-17)
 
 Final acceptance: see [ACCEPTANCE.md](ACCEPTANCE.md). Full suite with all
 extras: **2460 passed, 0 skipped**.
